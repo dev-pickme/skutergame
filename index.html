@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111318">
+<title>Sirkuit Kilat • Balap Skuter Listrik</title>
+<link rel="icon" href="./kilat.svg">
+<link rel="stylesheet" href="./main.css">
+</head>
+<body>
+<main id="game">
+  <canvas id="view" aria-label="Balapan skuter listrik di Sirkuit Dermaga"></canvas>
+  <div class="shade"></div>
+  <div id="tags"></div>
+  <header>
+    <div class="wordmark"><img src="./kilat.svg" alt="">SIRKUIT<span>KILAT</span></div>
+    <div class="timing">
+      <span class="lap"><i data-lucide="flag-triangle-right"></i>LAP <b id="lap">1</b><em id="lapTotal">/2</em></span>
+      <span class="time"><i data-lucide="timer"></i><b id="timer">00:00.000</b></span>
+    </div>
+    <nav>
+      <button class="status" id="status" title="Status sesi dan koneksi"><i></i><span>DEMO</span></button>
+      <button id="audio" title="Aktifkan suara (M)" aria-label="Aktifkan suara"><i data-lucide="volume-x"></i></button>
+      <button id="pause" title="Jeda (Spasi)" aria-label="Jeda"><i data-lucide="pause"></i></button>
+      <button id="settings" title="Pengaturan" aria-label="Pengaturan"><i data-lucide="settings"></i></button>
+      <button id="full" title="Layar penuh (F)" aria-label="Layar penuh"><i data-lucide="maximize"></i></button>
+    </nav>
+  </header>
+  <aside id="standing">
+    <div class="board-header"><span class="checker"></span><strong>KLASEMEN</strong><i data-lucide="users-round"></i><span id="total">8</span></div>
+    <div id="rows"></div>
+    <button id="more">Semua pembalap <i data-lucide="chevron-down"></i></button>
+  </aside>
+  <div id="map">
+    <canvas width="520" height="296"></canvas>
+    <span><i data-lucide="map-pin"></i> <b id="arenaName">SIRKUIT DERMAGA</b></span>
+  </div>
+  <div id="info" hidden></div>
+  <div id="banner" hidden></div>
+  <div id="line" hidden></div>
+  <div id="waiting" hidden></div>
+  <div id="toast" role="status" hidden></div>
+  <div id="podium" hidden></div>
+  <div class="actions">
+    <div class="camera">
+      <button id="camera" title="Ganti kamera (C)"><i data-lucide="video"></i><span>Otomatis</span><i data-lucide="chevron-up"></i></button>
+      <div id="choices" hidden></div>
+    </div>
+    <div class="buttons">
+      <button class="primary" id="join"><i data-lucide="message-circle"></i>Ikut balap</button>
+      <button class="secondary" id="gift"><i data-lucide="gift"></i>Kirim Gift</button>
+    </div>
+  </div>
+  <div id="gauge">
+    <svg viewBox="0 0 230 205" aria-hidden="true"><g id="segments"></g></svg>
+    <div class="velocity"><strong id="speed">0</strong><span>KM/JAM</span></div>
+    <div class="energy"><i data-lucide="zap"></i>NOS <span id="nos"></span></div>
+    <div id="bars"></div>
+  </div>
+  <div id="paused" hidden><button id="resume" class="primary"><i data-lucide="play"></i>Lanjutkan</button></div>
+  <button id="exitStream" hidden title="Kembali ke kontrol">Keluar siaran</button>
+  <dialog id="dialog" aria-labelledby="heading">
+    <form id="form">
+      <div class="dialog-title"><h2 id="heading"></h2><button type="button" id="close" aria-label="Tutup"><i data-lucide="x"></i></button></div>
+      <div id="fields"></div>
+    </form>
+  </dialog>
+  <div id="loading">
+    <div class="wordmark"><img src="./kilat.svg" alt="">SIRKUIT<span>KILAT</span></div>
+    <div class="progress"></div><p>Menyiapkan Sirkuit Dermaga…</p>
+  </div>
+</main>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
