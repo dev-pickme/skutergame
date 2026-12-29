@@ -83,12 +83,12 @@ void main(){
   float grain=rand(gl_FragCoord.xy);
   if(motion>.01&&z<.9999){
     vec4 old=oldVP*vec4(p,1.);
-    vec2 vel=clamp((old.xy/old.w*.5+.5-uv0)*motion,vec2(-.019),vec2(.019));
-    float mask=smoothstep(.12,.46,length((uv0-.5)*vec2(1.65,1.)));
+    vec2 vel=clamp((old.xy/old.w*.5+.5-uv0)*motion,vec2(-.0055),vec2(.0055));
+    float mask=smoothstep(.24,.56,length((uv0-.5)*vec2(1.5,1.)));
     if(mask>.01){
       vec3 blur=vec3(0.);
       for(int j=0;j<4;j++)blur+=texture2D(frame,uv0+vel*(float(j)+grain)*.25).rgb;
-      col=mix(col,blur*.25,.73*mask);
+      col=mix(col,blur*.25,.28*mask);
     }
   }
   vec3 bloom=vec3(0.);
@@ -361,8 +361,8 @@ export async function createView(canvas) {
     antialias: false,
   })
   const scene = new T.Scene(),
-    cam = new T.PerspectiveCamera(48, 1, 0.095, 950),
-    cam2 = new T.PerspectiveCamera(48, 1, 0.095, 950)
+    cam = new T.PerspectiveCamera(48, 1, 0.08, 950),
+    cam2 = new T.PerspectiveCamera(48, 1, 0.08, 950)
   const manager = new T.LoadingManager()
   const bundle = document.getElementById('assets')
   if (bundle) {
@@ -436,7 +436,9 @@ export async function createView(canvas) {
     auto = true,
     lastTime = 0,
     cutUntil = 0,
-    duelEnd = 0
+    duelEnd = 0,
+    animNow = 0,
+    frameSeq = 0
   function resize() {
     const w = canvas.clientWidth || 1,
       h = canvas.clientHeight || 1
@@ -453,6 +455,8 @@ export async function createView(canvas) {
   new ResizeObserver(resize).observe(canvas)
   resize()
   function draw(race, dt, smoothPoses) {
+    frameSeq++
+    if (dt > 0) animNow += clamp(dt, 0, 0.06)
     const selectedArena = race.arena || 'A'
     if (selectedArena !== activeArena) {
       activeArena = setArena(selectedArena)
@@ -541,7 +545,7 @@ export async function createView(canvas) {
     const portrait = activeAspect < 0.85
     const t = track(follow.d - 0.763, follow.side),
       side = follow.side
-    const fov = (portrait ? 61 : 48) + graphics.fov + (follow.nos ? 4 : 0) + (view === 'Duel' ? 4 : 0)
+    const fov = (portrait ? 61 : 48) + graphics.fov + (follow.nos ? 4 : 0) + (view === 'Duel' ? 4 : 0) + (view === 'POV' ? 20 : 0)
     const key = view + ':' + follow.id + (split ? ':2:' + (follow2?.id || '') : '')
     const cut = lastCamera !== key || lastTime > now
     lastCamera = key
@@ -558,10 +562,11 @@ export async function createView(canvas) {
       const p = track(ref.d - 0.763 + dist, x)
       out.set(p.x, height, p.z)
     }
+    cam.up.set(0, 1, 0)
     if (view === 'Podium') {
       const camPoint = track(
         podD - (portrait ? Math.max(7.4, 4.05 / cam.aspect) : 6.28),
-        Math.sin(now * 0.6) * 0.36,
+        Math.sin(animNow * 0.6) * 0.36,
       )
       desired.set(camPoint.x, 1.35, camPoint.z)
       target.copy(podium.stage.position)
@@ -574,10 +579,25 @@ export async function createView(canvas) {
     } else if (view === 'Udara') {
       place(-6.2, 0, portrait ? 11 : 8, desired)
       place(2, 0, 0, target)
+    } else if (view === 'POV') {
+      const followModel = models.get(race.riders.find((q) => q.id === follow.id))
+      if (followModel) {
+        followModel.update(follow, animNow, false, dt, true)
+        followModel._seq = frameSeq
+        followModel.povMount(desired, target, follow)
+      } else {
+        place(-0.22, side, 1.48, desired)
+        place(16, side + (follow.lean || 0) * 1.15, 1.04, target)
+      }
+      const fwd = V().subVectors(target, desired).normalize()
+      const worldUp = V(0, 1, 0)
+      const rightAxis = V().crossVectors(fwd, worldUp).normalize()
+      const camRoll = clamp(-(follow.lean || 0) * 0.22, -0.22, 0.22)
+      cam.up.copy(worldUp).addScaledVector(rightAxis, Math.sin(camRoll)).normalize()
     } else if (split) {
       const sx1 = clamp(side + swing * 1.15, -4.65, 4.65)
       place(-4.1, sx1, 1.28, desired, follow)
-      place(0.85, side + (follow.lean || 0) * 0.36, 0.98, target, follow)
+      place(0.85, side + (follow.lean || 0) * 0.26, 0.98, target, follow)
       const solo = follow2.id === follow.id
       const fov2 = (portrait ? 61 : 48) + graphics.fov + (follow2.nos ? 4 : 0) + 4
       cam2.aspect = activeAspect
@@ -589,10 +609,10 @@ export async function createView(canvas) {
       } else {
         const s2 = follow2.side || 0
         place(-4.1, clamp(s2 - swing * 1.15, -4.65, 4.65), 1.28, desired2, follow2)
-        place(0.85, s2 + (follow2.lean || 0) * 0.36, 0.98, target2, follow2)
+        place(0.85, s2 + (follow2.lean || 0) * 0.26, 0.98, target2, follow2)
       }
-      look2.lerp(target2, cut ? 1 : 1 - Math.exp(-14 * dt))
-      cam2.position.lerp(desired2, cut ? 1 : 1 - Math.exp(-14 * dt))
+      look2.lerp(target2, cut ? 1 : 1 - Math.exp(-20 * dt))
+      cam2.position.lerp(desired2, cut ? 1 : 1 - Math.exp(-20 * dt))
       cam2.lookAt(look2)
       cam2.updateMatrixWorld()
     } else if (view === 'Duel') {
@@ -603,38 +623,46 @@ export async function createView(canvas) {
       place(1, portrait ? side - 0.12 : side * 0.69, 1.01, target)
     } else {
       const cx = clamp(side + offset, -4.76, 4.82)
-      place(-back, cx, 1.31 + Math.sin(now * 4) * 0.012, desired)
-      place(0.58, side + 0.04 + follow.lean * 0.45, 1.01, target)
+      place(-back, cx, 1.31 + Math.sin(animNow * 3.5) * 0.008, desired)
+      place(0.58, side + 0.04 + (follow.lean || 0) * 0.28, 1.01, target)
     }
-    cam.position.lerp(desired, cut ? 1 : 1 - Math.exp(-14 * dt))
-    look.lerp(target, cut ? 1 : 1 - Math.exp(-14 * dt))
+    const camLerp = cut || view === 'POV' ? 1 : 1 - Math.exp(-20 * dt)
+    const lookLerp = cut ? 1 : 1 - Math.exp(view === 'POV' ? -24 * dt : -20 * dt)
+    cam.position.lerp(desired, camLerp)
+    look.lerp(target, lookLerp)
     cam.lookAt(look)
     cam.updateMatrixWorld()
     dome.position.copy(cam.position)
     sun.target.position.set(t.x, 0, t.z)
     sun.position.copy(sun.target.position).add(V(-17, 20, -32))
     const applyCamVis = (activeCam, ref) => {
-      if (view === 'Podium') return podium.pose(race.order.filter((p) => p.finish != null).slice(0, 3), models, now)
+      if (view === 'Podium') return podium.pose(race.order.filter((p) => p.finish != null).slice(0, 3), models, animNow)
       for (const p of visible) {
         const m = models.get(race.riders.find((q) => q.id === p.id))
+        if (!m) continue
         const pos = track(p.d - 0.76, p.side)
         const depth = V(pos.x, 1, pos.z).applyMatrix4(activeCam.matrixWorldInverse).z
         const ahead = loopDist(p.d, ref.d)
+        const nearPov =
+          view === 'POV' &&
+          p.id !== ref.id &&
+          (depth > -0.55 || activeCam.position.distanceTo(V(pos.x, 1.25, pos.z)) < 0.62)
         const blocks =
           (view === 'Duel' && !split && depth > -2.5) ||
           (view === 'Grid' && depth > -2.4) ||
-          ((view === 'Kejar' || split) && ahead < -1.65 && ahead > -7 && Math.abs(p.side - (ref.side || 0)) < 2.25)
-        m.root.visible = depth < -0.94 && !(blocks && p.id !== ref.id)
-        if (m.root.visible && m._updated !== now) {
-          m.update(p, now)
-          m._updated = now
+          ((view === 'Kejar' || split) && ahead < -1.65 && ahead > -7 && Math.abs(p.side - (ref.side || 0)) < 2.25) ||
+          nearPov
+        m.root.visible = view === 'POV' && p.id === ref.id ? true : depth < -0.94 && !(blocks && p.id !== ref.id)
+        if (m.root.visible && m._seq !== frameSeq) {
+          m.update(p, animNow, false, dt, view === 'POV' && p.id === ref.id)
+          m._seq = frameSeq
         }
       }
     }
     pit.forEach((p, i) => {
       const m = models.get(p)
       m.root.visible = true
-      m.update({ d: 10 + i * 2, side: 7.3, speed: 0, lean: 0, acc: 0, drift: 0 }, now)
+      m.update({ d: 10 + i * 2, side: 7.3, speed: 0, lean: 0, acc: 0, drift: 0 }, animNow, false, dt, false)
     })
     for (const [i, s] of arenaScene.signals.entries())
       s.material.color.copy(
@@ -643,9 +671,13 @@ export async function createView(canvas) {
           : new T.Color(0.042, 0.008, 0.006),
       )
     skids(view === 'Podium' || race.phase !== 'race' ? [] : visible, race.time, dt <= 0)
-    particles(view === 'Podium' ? [] : visible, now)
+    particles(view === 'Podium' ? [] : visible, animNow)
     const highFx = graphics.reflections && ((quality !== 'Hemat' && resolution > 0.68) || quality === 'Tinggi')
-    const blurAmt = !graphics.blur || cut || dt <= 0 || (view !== 'Kejar' && !split) ? 0 : Math.min(0.55, 0.009 / dt)
+    const speedBlur = clamp(((follow.speed || 0) - 24) / 14, 0, 1)
+    const blurAmt =
+      !graphics.blur || cut || dt <= 0 || Math.abs(follow.lean || 0) > 0.24 || (view !== 'Kejar' && view !== 'POV' && !split)
+        ? 0
+        : speedBlur * 0.14
     if (split) {
       const botH = Math.floor(cssH * 0.5),
         topH = Math.max(1, cssH - botH)
@@ -665,9 +697,9 @@ export async function createView(canvas) {
         const m = models.get(race.riders.find((q) => q.id === p.id))
         if (!m) continue
         m.root.visible = true
-        if (m._updated !== now) {
-          m.update(p, now)
-          m._updated = now
+        if (m._seq !== frameSeq) {
+          m.update(p, animNow, false, dt, false)
+          m._seq = frameSeq
         }
       }
     } else {

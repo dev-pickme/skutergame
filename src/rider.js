@@ -508,54 +508,47 @@ export function createRider(scene, user, scooterTemplate, template) {
     0,
   )
   shadow.rotation.x = -Math.PI / 2
-  const tag = V()
+  const tag = V(),
+    povEyeV = V(),
+    povDirV = V()
   let lastNow = 0,
     suspY = 0,
     suspVel = 0,
     suspPitch = 0,
     suspPitchVel = 0,
-    smoothYaw = null,
-    smoothRoll = 0,
-    smoothSteer = 0,
     smoothWheelie = 0
 
-  function update(p, now, night = false) {
-    const dt = lastNow ? clamp(now - lastNow, 0, 0.06) : 1 / 60
+  function update(p, now, night = false, frameDt = null, povHide = false) {
+    const dt = frameDt && frameDt > 0 ? clamp(frameDt, 0.001, 0.06) : (lastNow ? clamp(now - lastNow, 0.001, 0.06) : 1 / 60)
     lastNow = now
     if (racer.model.parent !== sprung) sprung.add(racer.model)
     sprung.visible = unsprung.visible = pool.visible = shadow.visible = true
+    racer.model.visible = !povHide
     head.visible = beam.visible = night
     const t = track(p.d - 0.763, p.side),
       turn = p.lean,
-      steerRaw = clamp(p.steer ?? (-Math.atan2(p.drift || 0, Math.max(7, p.speed)) * 1.4), -0.36, 0.36),
+      steerAngle = clamp(p.steer ?? (-Math.atan2(p.drift || 0, Math.max(7, p.speed)) * 1.4), -0.36, 0.36),
       rub = p.rub || 0,
-      rubShake = rub > 0.05 ? Math.sin(now * 26) * rub * 0.018 : 0,
+      rubShake = rub > 0.05 ? Math.sin(now * 24) * rub * 0.016 : 0,
       fall = p.fall || 0,
       fallDir = p.fallDir || 1,
       activeNos = Boolean(p.nos),
       cornerNos = Boolean(p.nos && p.nosCorner),
       wheelieRaw = p.wheelie || 0
-    const yawTarget = t.yaw - Math.atan2(p.drift, Math.max(5, p.speed))
-    if (smoothYaw == null) smoothYaw = yawTarget
-    const yawDiff = Math.atan2(Math.sin(yawTarget - smoothYaw), Math.cos(yawTarget - smoothYaw))
-    const kSmooth = 1 - Math.exp(-18 * dt)
-    smoothYaw += yawDiff * kSmooth
-    const rollTarget = -turn * 0.78 + rubShake + (fall ? Math.sin(fall * 14) * fall * 0.28 * fallDir : 0)
-    smoothRoll += (rollTarget - smoothRoll) * (1 - Math.exp(-15 * dt))
-    smoothSteer += (steerRaw - smoothSteer) * kSmooth
+    const yaw = t.yaw - Math.atan2(p.drift, Math.max(5, p.speed))
+    const roll = -turn * 0.78 + rubShake + (fall ? Math.sin(fall * 14) * fall * 0.28 * fallDir : 0)
     const wheelieTarget = wheelieRaw > 0
       ? Math.pow(Math.sin(clamp(wheelieRaw, 0, 1) * Math.PI), 0.72) * (p.nos === 'Lion' ? 0.23 : p.nos === 'Galaxy' ? 0.20 : 0.17)
       : 0
-    smoothWheelie += (wheelieTarget - smoothWheelie) * (1 - Math.exp(-16 * dt))
+    smoothWheelie += (wheelieTarget - smoothWheelie) * (1 - Math.exp(-22 * dt))
     const wheelieLift = smoothWheelie
-    const steerAngle = smoothSteer
     root.position.set(t.x, 0, t.z)
-    root.rotation.y = smoothYaw
-    body.rotation.z = smoothRoll
+    root.rotation.y = yaw
+    body.rotation.z = roll
     wheeliePivot.rotation.x = wheelieLift
-    steerSprung.rotation.y = steerAngle + rubShake * 0.7
-    steerUnsprung.rotation.y = steerAngle + rubShake * 0.7
-    beamPivot.rotation.y = steerAngle + rubShake * 0.7
+    steerSprung.rotation.y = steerAngle + rubShake * 0.6
+    steerUnsprung.rotation.y = steerAngle + rubShake * 0.6
+    beamPivot.rotation.y = steerAngle + rubShake * 0.6
 
     // Spring-damper suspension compression + smooth weight transfer pitch (rear tire stays planted during wheelie!)
     const curbWave = Math.abs(p.side) > 4.65 ? Math.sin(p.d * 3.14) * 0.011 : 0
@@ -599,7 +592,7 @@ export function createRider(scene, user, scooterTemplate, template) {
   }
 
   function celebrate(rank, now, position, yaw) {
-    smoothYaw = null
+    smoothWheelie = 0
     root.visible = true
     unsprung.visible = pool.visible = shadow.visible = head.visible = beam.visible = false
     sprung.visible = false
@@ -614,11 +607,22 @@ export function createRider(scene, user, scooterTemplate, template) {
     racer.pose(0, 0, 0, rank, now)
   }
 
+  function povMount(eyeOut, lookOut, p) {
+    root.updateMatrixWorld()
+    povEyeV.set(0, 1.36, -0.16).applyMatrix4(sprung.matrixWorld)
+    povEyeV.y = Math.max(1.02, povEyeV.y)
+    eyeOut.copy(povEyeV)
+    povDirV.set(0, 0.78, -4.6).applyMatrix4(sprung.matrixWorld)
+    const ahead = track((p?.d || 0) + 14, (p?.side || 0) + (p?.lean || 0) * 1.15)
+    lookOut.set(ahead.x, 0.88, ahead.z).lerp(povDirV, 0.44)
+  }
+
   return {
     root,
     tag,
     color,
     update,
+    povMount,
     celebrate,
     dispose() {
       root.removeFromParent()

@@ -22,14 +22,14 @@ export const arenaLap = (id) => arenaInfo(id ?? active).length
 
 function build(shape, length) {
   const curve = new CatmullRomCurve3(shape.map(([x, z]) => new Vector3(x, 0, z)), true)
-  curve.arcLengthDivisions = Math.round(length * 6)
+  curve.arcLengthDivisions = Math.round(length * 8)
   const scale = length / curve.getLength()
-  const path = Array.from({ length: length * 4 }, (_, i) => curve.getPointAt(i / (length * 4)).multiplyScalar(scale))
+  const path = Array.from({ length: length * 8 }, (_, i) => curve.getPointAt(i / (length * 8)).multiplyScalar(scale))
   const knot = (i) => path[mod(i, path.length)]
   const points = path.map(({ x, z }, i) => {
-    const dir = knot(i + 2).clone().sub(knot(i - 2)).normalize()
-    const a = knot(i).clone().sub(knot(i - 8)).normalize()
-    const b = knot(i + 8).clone().sub(knot(i)).normalize()
+    const dir = knot(i + 4).clone().sub(knot(i - 4)).normalize()
+    const a = knot(i).clone().sub(knot(i - 16)).normalize()
+    const b = knot(i + 16).clone().sub(knot(i)).normalize()
     return { x, z, dx: dir.x, dz: dir.z, curve: (a.x * b.z - a.z * b.x) / 2 }
   })
   return { path, points, length }
@@ -51,7 +51,7 @@ export function setArena(id) {
 export const getArena = () => active
 
 function sample(data, d, side = 0) {
-  const ix = mod(d * 4, data.path.length),
+  const ix = mod(d * 8, data.path.length),
     i = Math.floor(ix),
     t = ix - i
   const a = data.points[i],
@@ -75,7 +75,7 @@ export function arenaTrack(id, d, side = 0) {
   return sample(tracks[arenaKey(id)], d, side)
 }
 export const bend = (d) => {
-  const ix = mod(d * 4, points.length),
+  const ix = mod(d * 8, points.length),
     i = Math.floor(ix),
     t = ix - i
   const a = points[i].curve,

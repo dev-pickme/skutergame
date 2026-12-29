@@ -1,6 +1,6 @@
 import { Race, isJoin } from './race.js'
 
-export const cameras = ['Otomatis', 'Kejar', 'Duel', 'Udara']
+export const cameras = ['Otomatis', 'Kejar', 'POV', 'Duel', 'Udara']
 export const defaults = {
   quality: 'Auto', scale: 100, brightness: 100, saturation: 100, fov: 0,
   shadows: true, reflections: true, blur: true,

@@ -666,6 +666,7 @@ function projectTags(riders, models, cam, w, yMin, yMax, keyPrefix, activeFocus,
     const x = (t.x + 1) * 0.5 * w,
       y = projY(t.y),
       isFocus = p.id === ref.id
+    if (mode === 'POV' && isFocus) continue
     if (y < yMin + 12 || y > yMax - 6) continue
     const coveredByHud = blockRects.some((b) => x + 76 > b.l && x - 76 < b.r && y > b.t && y - 34 < b.b)
     if (coveredByHud) continue
@@ -895,7 +896,7 @@ function tick(ms) {
     monitor()
     stats = ms
   }
-  const poses = paused ? null : motion.sample(race, dt, shared ? 0.075 : DT)
+  const poses = paused ? null : motion.sample(race, dt, shared ? 0.048 : DT)
   const image = view.draw(race, paused ? 0 : dt, poses)
   labels(image)
   if (ms - lastHud >= 1000 / 30 || !lastHud) {

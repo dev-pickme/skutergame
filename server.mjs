@@ -46,7 +46,7 @@ const timer = setInterval(() => {
     }
   }
   last = now
-  const interval = studio.paused ? 250 : r.phase === 'race' ? 30 : r.phase === 'podium' ? 0 : 250
+  const interval = studio.paused ? 250 : r.phase === 'race' ? 16 : r.phase === 'podium' ? 0 : 250
   if (now - sent >= interval || studio.events.length) {
     publish()
     sent = now

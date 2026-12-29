@@ -33,13 +33,17 @@ export class MotionBuffer {
     }
     while (frames.length > 2 && frames[1].time <= this.cursor) frames.shift()
     const [a, b] = frames
-    const t = clamp((this.cursor - a.time) / (b.time - a.time), 0, 1)
-    const s = t * t * (3 - 2 * t)
+    const span = Math.max(1e-4, b.time - a.time)
+    const t = clamp((this.cursor - a.time) / span, 0, 1.35)
+    const uClamped = clamp(t, 0, 1)
+    const s = uClamped * uClamped * (3 - 2 * uClamped)
+    const extraT = Math.max(0, t - 1)
     return race.riders.map((p, i) => {
       const u = a.poses[i], v = b.poses[i]
-      const mix = key => u[key] + (v[key] - u[key]) * t
+      const mix = key => u[key] + (v[key] - u[key]) * uClamped
       const smooth = key => u[key] + (v[key] - u[key]) * s
-      return { id: p.id, d: mix('d'), speed: mix('speed'), side: smooth('side'),
+      const extD = v.d + (v.d - u.d) * extraT * 0.72
+      return { id: p.id, d: extraT > 0 ? extD : mix('d'), speed: mix('speed'), side: smooth('side'),
         lean: smooth('lean'), steer: smooth('steer'), drift: smooth('drift'), acc: smooth('acc'),
         rub: v.rub > 0 ? smooth('rub') : 0, rubDir: v.rubDir || 0,
         fall: v.fall > 0 ? mix('fall') : 0, fallDir: v.fallDir || 1,
