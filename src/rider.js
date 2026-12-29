@@ -4,8 +4,61 @@ import { track, clamp } from './track.js'
 import { createRacer } from './racer.js'
 import { gifts } from './race.js'
 
-let soft, shadowTex, beamTex, scooterGeo
+let soft, shadowTex, beamTex, scooterGeo, pbrMaps
 const white = 0xffffff
+
+function getPbrMaps() {
+  if (pbrMaps) return pbrMaps
+  const mk = (w, h, fn, repeat = 1) => {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    fn(c.getContext('2d'), w, h)
+    const t = new T.CanvasTexture(c)
+    t.wrapS = t.wrapT = T.RepeatWrapping
+    t.repeat.set(repeat, repeat)
+    t.anisotropy = 4
+    return t
+  }
+  const tireBump = mk(256, 256, (c, w, h) => {
+    c.fillStyle = '#d4d4d4'
+    c.fillRect(0, 0, w, h)
+    // Center drainage channel & crisp directional V sport tread blocks
+    c.fillStyle = '#383838'
+    c.fillRect(0, h * 0.48, w, h * 0.04)
+    c.lineWidth = 7
+    c.strokeStyle = '#404040'
+    for (let x = -w; x < w * 2; x += 32) {
+      c.beginPath()
+      c.moveTo(x, h * 0.46)
+      c.lineTo(x + 26, h * 0.14)
+      c.moveTo(x + 16, h * 0.54)
+      c.lineTo(x + 42, h * 0.86)
+      c.stroke()
+    }
+  })
+  const carbonBump = mk(128, 128, (c, w, h) => {
+    c.fillStyle = '#888888'
+    c.fillRect(0, 0, w, h)
+    for (let y = 0; y < h; y += 8) {
+      for (let x = 0; x < w; x += 8) {
+        c.fillStyle = ((x + y) / 8) % 2 ? '#b0b0b0' : '#5e5e5e'
+        c.fillRect(x, y, 7, 7)
+      }
+    }
+  }, 6)
+  const alloyBrush = mk(128, 128, (c, w, h) => {
+    c.fillStyle = '#909090'
+    c.fillRect(0, 0, w, h)
+    for (let y = 0; y < h; y += 2) {
+      const v = 132 + Math.round(Math.sin(y * 1.7) * 18)
+      c.fillStyle = `rgb(${v},${v},${v})`
+      c.fillRect(0, y, w, 1)
+    }
+  }, 4)
+  pbrMaps = { tireBump, carbonBump, alloyBrush }
+  return pbrMaps
+}
 
 function contactShadowTexture() {
   const c = document.createElement('canvas')
@@ -72,10 +125,38 @@ function getScooterGeometries() {
 
 function buildScooterBody(sprung, unsprung, color, template, root) {
   const g = getScooterGeometries()
-  const paintMat = std(color, { roughness: 0.34, metalness: 0.35 })
-  const carbonMat = std(0x181c24, { roughness: 0.44, metalness: 0.36 })
-  const alloyMat = std(0xc4cddb, { roughness: 0.24, metalness: 0.86 })
-  const rubberMat = std(0x12151c, { roughness: 0.84, metalness: 0.02 })
+  const pbr = getPbrMaps()
+  const paintMat = new T.MeshPhysicalMaterial({
+    color,
+    roughness: 0.24,
+    metalness: 0.45,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.14,
+  })
+  const carbonMat = new T.MeshPhysicalMaterial({
+    color: 0x161922,
+    roughness: 0.38,
+    metalness: 0.42,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.32,
+    bumpMap: pbr.carbonBump,
+    bumpScale: 0.0025,
+  })
+  const alloyMat = new T.MeshPhysicalMaterial({
+    color: 0xc8d2e0,
+    roughness: 0.22,
+    metalness: 0.90,
+    bumpMap: pbr.alloyBrush,
+    bumpScale: 0.0015,
+    clearcoat: 0.35,
+  })
+  const rubberMat = new T.MeshStandardMaterial({
+    color: 0x13161d,
+    roughness: 0.82,
+    metalness: 0.03,
+    bumpMap: pbr.tireBump,
+    bumpScale: 0.007,
+  })
   const screenMat = std(0x0c1424, {
     roughness: 0.14,
     metalness: 0.22,

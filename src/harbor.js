@@ -5,8 +5,10 @@ import { V, Batch, mesh, paint, std, basic, seeded, facadeMaps } from './geometr
 const white = 0xe6e8e9,
   ink = 0x141820,
   yellow = 0xffd513,
-  steel = 0x505766
+  steel = 0x5c6574,
+  galvanized = 0x8e98a6
 const rng = seeded(84)
+
 function ribbon(scene, a, b, y, mat, repeat = 1, start = 0, end = 550, unit = 0.75) {
   const n = Math.ceil((end - start) / unit),
     pos = [],
@@ -31,44 +33,50 @@ function ribbon(scene, a, b, y, mat, repeat = 1, start = 0, end = 550, unit = 0.
   m.receiveShadow = true
   return m
 }
+
 function road(scene, asphalt, arena = 'A') {
   const lap = arenaLap(arena)
   const [map, normalMap, arm] = asphalt
-  const mat = std(0x6b6f78, {
+  const mat = std(0x6c7079, {
     map,
     normalMap,
     roughnessMap: arm,
     aoMap: arm,
-    normalScale: new T.Vector2(0.75, 0.75),
+    normalScale: new T.Vector2(0.88, 0.88),
     roughness: 0.9,
     metalness: 0.0,
-    envMapIntensity: 0.2,
+    envMapIntensity: 0.25,
   })
-  // Dry coarse aggregate tarmac roughness variation without mirror puddles or specular glare.
+  // Dry coarse aggregate tarmac with realistic rubbered racing grooves & weathered variation (zero mirror glare)
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
       `
       #include <roughnessmap_fragment>
       float region = texture2D(roughnessMap,vRoughnessMapUv*vec2(.36,.21)).g;
-      float grainTonality = smoothstep(.35,.78, region*.65+texture2D(roughnessMap,vRoughnessMapUv*.82).g*.35);
-      roughnessFactor = mix(.82,.96,grainTonality)*(.85+.15*roughnessFactor);
-      diffuseColor.rgb *= .78 + .18*grainTonality;
+      float grainTonality = smoothstep(.34,.78, region*.62+texture2D(roughnessMap,vRoughnessMapUv*.85).g*.38);
+      float uLane = abs(fract(vRoughnessMapUv.x / 2.1) - 0.5) * 2.0;
+      float rubberGroove = exp(-pow((uLane - 0.34) * 3.8, 2.0)) * 0.14;
+      roughnessFactor = mix(.81,.96,grainTonality)*(.85+.15*roughnessFactor) - rubberGroove * 0.12;
+      diffuseColor.rgb *= (.78 + .18*grainTonality) * (1.0 - rubberGroove);
     `,
     )
   }
   ribbon(scene, -6.3, 6.3, 0, mat, 2.1, 0, lap)
   const line = std(0xdadfe4, { roughness: 0.78, normalMap }),
-    trim = std(0x37bd6b, { roughness: 0.65 })
+    trim = std(0x37bd6b, { roughness: 0.62 })
   for (const side of [-1, 1]) {
     const s = side * 4.84
     ribbon(scene, s - 0.075, s + 0.075, 0.009, line, 1, 0, lap)
     ribbon(scene, side * 5.77 - 0.07, side * 5.77 + 0.07, 0.012, trim, 1, 0, lap)
   }
+
   const marks = new Batch(),
     curb = new Batch(),
     walls = new Batch(),
+    guardrails = new Batch(),
     lights = new Batch()
+
   for (let d = 0; d < lap; d += 2) {
     for (const side of [-1, 1]) {
       const p = track(d, side * 5.26),
@@ -78,21 +86,41 @@ function road(scene, asphalt, arena = 'A') {
         yaw = Math.atan2(a.x - b.x, a.z - b.z)
       const x = (a.x + b.x) * 0.5,
         z = (a.z + b.z) * 0.5
+
+      // Beveled grooved concrete & painted track kerbs
       curb.box(
-        d % 4 ? 0xd42d18 : white,
+        d % 4 ? 0xcf2b18 : 0xdce0e5,
         p.x,
-        0.004,
+        0.012,
         p.z,
-        0.63,
-        0.045,
+        0.64,
+        0.048,
         2.03 * Math.max(0.28, 1 - side * p.curve * 5.27),
         p.yaw,
       )
-      walls.box(d % 8 ? 0x454954 : 0x585c63, x, 0.38, z, 0.28, 0.8, ds + 0.02, yaw)
-      walls.box(0x191c24, x, 0.78, z, 0.32, 0.09, ds + 0.02, yaw)
+      // Sloped concrete Jersey crash barrier base + galvanized W-beam Armco crash rail + I-beam stanchion posts
+      walls.unit('jersey', d % 8 ? 0x525761 : 0x5c616c, x, 0.42, z, 0.44, 0.84, ds + 0.04, yaw)
+      walls.box(0x212630, x, 0.85, z, 0.24, 0.06, ds + 0.04, yaw)
+      const railPos = track(d, side * 5.93)
+      guardrails.unit(
+        'armco',
+        0x98a4b2,
+        railPos.x,
+        0.54,
+        railPos.z,
+        0.08,
+        0.28,
+        ds * 1.02 + 0.08,
+        yaw + (side > 0 ? Math.PI : 0),
+      )
+      if (d % 4 === 0) {
+        const post = track(d, side * 6.08)
+        guardrails.box(galvanized, post.x, 0.44, post.z, 0.09, 0.88, 0.09, yaw)
+      }
       if (d % 8 === 0) {
-        walls.bar(steel, V(x, 0.4, z), V(x, 2.85, z), 0.038)
-        if (d % 16 === 0) lights.box(new T.Color(4, 1.2, 0.17), x, 2.87, z, 0.11, 0.15, 0.11)
+        // Tapered catch-fence upright steel stanchion with top tension cap + orange safety strobe every 16m
+        guardrails.bar(steel, V(x, 0.84, z), V(x, 2.86, z), 0.042)
+        if (d % 16 === 0) lights.box(new T.Color(4, 1.25, 0.2), x, 2.89, z, 0.12, 0.16, 0.12)
       }
       if (d % 4 === 0 && d < 175) {
         const m = track(d, side * 3.26)
@@ -100,6 +128,7 @@ function road(scene, asphalt, arena = 'A') {
       }
     }
   }
+  // Starting grid boxes & start/finish line checkers
   for (let i = 0; i < 16; i++) {
     const d = -1 - Math.floor(i / 4) * 2.9 - (i % 2) * 0.85,
       x = ((i % 4) - 1.5) * 1.78
@@ -113,13 +142,16 @@ function road(scene, asphalt, arena = 'A') {
       const p = track(j * 0.28, (i - 16.5) * 0.28)
       marks.box((i + j) % 2 ? ink : white, p.x, 0.012, p.z, 0.282, 0.012, 0.285, p.yaw)
     }
-  marks.build(scene, std(0xffffff))
-  curb.build(scene, std(0xffffff, { roughness: 0.45, normalMap }))
-  walls.build(scene, std(0xffffff), true)
+
+  marks.build(scene, std(0xffffff, { roughness: 0.72 }))
+  curb.build(scene, std(0xffffff, { roughness: 0.54, normalMap }))
+  walls.build(scene, std(0xffffff, { roughness: 0.78, normalMap }), true)
+  guardrails.build(scene, std(0xffffff, { roughness: 0.34, metalness: 0.76, envMapIntensity: 1.25 }), true)
   lights.build(scene, basic(0xffffff))
+
   const wire = paint(64, 64, (c) => {
-    c.strokeStyle = '#292f39'
-    c.lineWidth = 3
+    c.strokeStyle = '#2d3440'
+    c.lineWidth = 3.2
     c.beginPath()
     c.moveTo(0, 0)
     c.lineTo(64, 64)
@@ -136,18 +168,20 @@ function road(scene, asphalt, arena = 'A') {
     c.textAlign = 'center'
     c.fillText('Space Available', 740, 115, 970)
   })
-  const fMat = basic(0xffffff, {
+  const fMat = std(0xffffff, {
     map: wire,
     transparent: true,
-    opacity: 0.66,
+    opacity: 0.72,
     side: T.DoubleSide,
     depthWrite: false,
+    metalness: 0.6,
+    roughness: 0.4,
   })
-  const aMat = std(0xffffff, { map: ads, side: T.DoubleSide, roughness: 0.68 })
+  const aMat = std(0xffffff, { map: ads, side: T.DoubleSide, roughness: 0.62, metalness: 0.08 })
   for (const side of [-1, 1]) {
     for (const [x, lo, h, m, rep] of [
-      [6.11, 0.82, 1.96, fMat, 0.17],
-      [5.905, 0.085, 0.66, aMat, 5.5],
+      [6.11, 0.86, 1.96, fMat, 0.17],
+      [5.905, 0.10, 0.66, aMat, 5.5],
     ]) {
       const pos = [],
         uv = [],
@@ -168,6 +202,7 @@ function road(scene, asphalt, arena = 'A') {
     }
   }
 }
+
 function chevrons(c, x, y, count, color, w, h) {
   c.fillStyle = typeof color === 'number' ? '#141820' : color
   for (let n = 0; n < count; n++) {
@@ -185,6 +220,7 @@ function chevrons(c, x, y, count, color, w, h) {
     c.fill()
   }
 }
+
 function signage(scene, arena = 'A') {
   const lap = arenaLap(arena)
   const batch = new Batch(),
@@ -222,15 +258,24 @@ function signage(scene, arena = 'A') {
     c.fillText('skuterran.', -615, 108, 420)
     chevrons(c, -180, 17, 2, '#0B0D10', 62, 118)
   })
-  const boards = std(0xffffff, { map: banner, side: T.DoubleSide, emissiveMap: banner, emissive: 0x555555 })
+  const boards = std(0xffffff, {
+    map: banner,
+    side: T.DoubleSide,
+    emissiveMap: banner,
+    emissive: 0x444444,
+    roughness: 0.42,
+    metalness: 0.15,
+  })
   const flags = std(0xffffff, {
     map: flag,
     emissiveMap: flag,
-    emissive: 0x777777,
+    emissive: 0x606060,
     side: T.DoubleSide,
     transparent: true,
     opacity: 0.94,
+    roughness: 0.72,
   })
+
   for (const d of [0, Math.round(lap * 0.22), Math.round(lap * 0.48), Math.round(lap * 0.76)]) {
     const arch = new T.Group(),
       sign = new Batch(),
@@ -239,57 +284,75 @@ function signage(scene, arena = 'A') {
     scene.add(arch)
     const t = track(d)
     for (const s of [-1, 1]) {
-      for (const off of [-0.34, 0.34]) {
+      const base = track(d, s * 6.6)
+      sign.box(0x2a303a, base.x, 0.22, base.z, 1.05, 0.44, 1.25, t.yaw)
+      for (const off of [-0.36, 0.36]) {
         const a = track(d + off, s * 6.6)
-        batch.box(steel, a.x, 3.15, a.z, 0.28, 6.3, 0.25, t.yaw)
+        batch.box(galvanized, a.x, 3.25, a.z, 0.24, 6.5, 0.24, t.yaw)
         for (let i = 0; i < 8; i++) {
           const b = track(d - off, s * 6.6)
-          batch.bar(white, V(a.x, i * 0.74, a.z), V(b.x, (i + 1) * 0.74, b.z), 0.036)
+          batch.bar(0xbac2cc, V(a.x, i * 0.74, a.z), V(b.x, (i + 1) * 0.74, b.z), 0.038)
         }
       }
     }
-    sign.box(ink, t.x, 5.51, t.z, 14, 1.87, 0.87, t.yaw)
-    for (const y of [4.6, 6.44]) rim.box(new T.Color(0.22, 0.74, 0.42).multiplyScalar(2.2), t.x, y, t.z, 14, 0.04, 0.97, t.yaw)
-    const f = track(d - 0.448)
+    // Overhead box-truss beam + floodlight housing banks
+    sign.box(ink, t.x, 5.51, t.z, 14.2, 1.88, 0.92, t.yaw)
+    sign.box(0x232934, t.x, 6.58, t.z, 13.6, 0.22, 0.75, t.yaw)
+    for (let lx = -5; lx <= 5; lx += 2.5) {
+      const lp = track(d - 0.55, lx)
+      sign.box(ink, lp.x, 6.86, lp.z, 0.62, 0.26, 0.32, t.yaw, -0.22)
+      lamps.box(new T.Color(3.4, 3.1, 2.7), lp.x, 6.76, lp.z, 0.52, 0.14, 0.22, t.yaw, -0.22)
+    }
+    for (const y of [4.6, 6.44])
+      rim.box(new T.Color(0.22, 0.74, 0.42).multiplyScalar(2.2), t.x, y, t.z, 14.2, 0.045, 0.98, t.yaw)
+    const f = track(d - 0.475)
     mesh(arch, new T.PlaneGeometry(13.96, 1.78), boards, f.x, 5.52, f.z).rotation.y = t.yaw
     if (!d) {
-      sign.box(ink, t.x, 4.04, t.z, 3.5, 0.96, 0.72, t.yaw)
+      sign.box(ink, t.x, 4.04, t.z, 3.6, 0.98, 0.78, t.yaw)
       for (let i = -1; i < 2; i++) {
-        const a = track(-0.42, i * 1.06)
-        const signal = mesh(arch, new T.CircleGeometry(0.363, 36), basic(0x2c1314), a.x, 4.03, a.z)
+        const a = track(-0.44, i * 1.06)
+        // Hooded visored cylinder bezel around each race start signal lamp
+        sign.unit('round', 0x1e222b, a.x, 4.03, a.z, 0.84, 0.22, 0.84, t.yaw, Math.PI * 0.5)
+        const signal = mesh(arch, new T.CircleGeometry(0.34, 36), basic(0x2c1314), a.x, 4.03, a.z - 0.02)
         signal.rotation.y = t.yaw
         start.push(signal)
       }
     }
-    sign.build(arch, std(white), true)
+    sign.build(arch, std(white, { roughness: 0.45, metalness: 0.55 }), true)
     rim.build(arch, basic(white))
   }
+
+  // Flag banners + tapered cobra-head curved LED streetlight standards
   for (let d = 3; d < lap; d += 13) {
     const s = d % 2 ? 1 : -1
     const t = track(d, 6.55 * s)
     if (Math.abs(t.curve) < 0.03) {
-      batch.bar(steel, V(t.x, 0, t.z), V(t.x, 6, t.z), 0.034)
+      batch.bar(galvanized, V(t.x, 0, t.z), V(t.x, 6.1, t.z), 0.036)
       const v = track(d, 7.09 * s)
-      const flagMesh = mesh(scene, new T.PlaneGeometry(1.14, 4.22, 5, 3), flags, v.x, 3.84, v.z)
+      const flagMesh = mesh(scene, new T.PlaneGeometry(1.14, 4.22, 6, 4), flags, v.x, 3.84, v.z)
       flagMesh.rotation.set(0.035, t.yaw + s * 0.32, -0.05)
     }
     if (d % 2 || d % 3 === 0) {
-      const a = track(d, 6.9 * s),
+      const a = track(d, 6.95 * s),
+        mid = track(d, 6.35 * s),
         b = track(d, 4.95 * s)
-      batch.bar(steel, V(a.x, 0, a.z), V(a.x, 7.8, a.z), 0.077)
-      batch.bar(steel, V(a.x, 7.8, a.z), V(b.x, 8.14, b.z), 0.066)
-      batch.box(ink, b.x, 8.09, b.z, 0.88, 0.1, 0.42, t.yaw)
-      lamps.box(new T.Color(5, 4.5, 3.35), b.x, 8.02, b.z, 0.81, 0.07, 0.36, t.yaw)
+      batch.box(0x2a303a, a.x, 0.25, a.z, 0.36, 0.5, 0.36, t.yaw)
+      batch.bar(galvanized, V(a.x, 0.4, a.z), V(a.x, 7.45, a.z), 0.082)
+      batch.bar(galvanized, V(a.x, 7.45, a.z), V(mid.x, 8.05, mid.z), 0.064)
+      batch.bar(galvanized, V(mid.x, 8.05, mid.z), V(b.x, 8.16, b.z), 0.052)
+      batch.box(0x222732, b.x, 8.14, b.z, 0.94, 0.14, 0.44, t.yaw)
+      lamps.box(new T.Color(5, 4.5, 3.35), b.x, 8.06, b.z, 0.84, 0.06, 0.36, t.yaw)
     }
   }
-  batch.build(scene, std(0xffffff), true)
+  batch.build(scene, std(0xffffff, { roughness: 0.38, metalness: 0.72 }), true)
   lamps.build(scene, basic(0xffffff))
   return { signals: start, arches }
 }
+
 function waterNormal() {
   return paint(
-    256,
-    256,
+    512,
+    512,
     (c, w, h) => {
       const img = c.createImageData(w, h)
       const d = img.data
@@ -300,14 +363,16 @@ function waterNormal() {
           const nx =
             Math.cos(u * 3 + v * 2) * 0.22 +
             Math.cos(u * 7 - v * 4) * 0.14 +
-            Math.cos(u * 11 + v * 9) * 0.08
+            Math.cos(u * 13 + v * 11) * 0.09 +
+            Math.sin(u * 19 - v * 17) * 0.05
           const ny =
             Math.sin(u * 2 - v * 4) * 0.24 +
             Math.sin(u * 6 + v * 5) * 0.14 +
-            Math.sin(u * 10 - v * 8) * 0.08
+            Math.sin(u * 11 - v * 13) * 0.09 +
+            Math.cos(u * 17 + v * 19) * 0.05
           const k = (y * w + x) * 4
-          d[k] = 128 + nx * 120
-          d[k + 1] = 128 + ny * 120
+          d[k] = 128 + nx * 115
+          d[k + 1] = 128 + ny * 115
           d[k + 2] = 255
           d[k + 3] = 255
         }
@@ -317,84 +382,134 @@ function waterNormal() {
     false,
   )
 }
+
+function corrugatedBump() {
+  return paint(
+    256,
+    256,
+    (c, w, h) => {
+      const img = c.createImageData(w, h)
+      const d = img.data
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const wave = Math.sin((x / w) * Math.PI * 24) * 0.45 + 0.5
+          const wear = Math.sin((y / h) * Math.PI * 16 + x * 0.1) * 0.06
+          const val = Math.round(Math.max(0, Math.min(255, (wave + wear) * 255)))
+          const k = (y * w + x) * 4
+          d[k] = d[k + 1] = d[k + 2] = val
+          d[k + 3] = 255
+        }
+      }
+      c.putImageData(img, 0, 0)
+    },
+    false,
+  )
+}
+
 function port(scene, concrete, metal) {
   const far = new Batch(),
+    farMetal = new Batch(),
     lights = new Batch(),
     cargo = new Batch(),
-    buildings = new Batch()
+    buildings = new Batch(),
+    glass = new Batch()
   const skyline = new Batch()
   const facade = facadeMaps(1421, false)
   const wave = waterNormal()
-  wave.repeat.set(56, 56)
+  wave.repeat.set(64, 64)
+  const corr = corrugatedBump()
+  corr.repeat.set(3, 1)
+
   const water = mesh(
     scene,
-    new T.PlaneGeometry(1500, 1500),
-    std(0x1f3f52, {
-      metalness: 0.45,
-      roughness: 0.16,
+    new T.PlaneGeometry(1600, 1600),
+    new T.MeshPhysicalMaterial({
+      color: 0x16394c,
+      metalness: 0.25,
+      roughness: 0.14,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.10,
       normalMap: wave,
-      normalScale: new T.Vector2(0.32, 0.32),
-      envMapIntensity: 1.5,
+      normalScale: new T.Vector2(0.45, 0.45),
+      envMapIntensity: 1.75,
     }),
     0,
     -1.4,
     0,
   )
   water.rotation.x = -Math.PI / 2
-  buildings.box(0x353842, 44, -0.78, 0, 104, 1.51, 260)
-  buildings.box(0x343240, 66, -0.78, -3, 111, 1.5, 95)
-  // Waterfront concrete quay edge & dock bollards along the bay
+
+  // Quay deck & coastal caisson seawall + crane rails + bollards + rubber dock fenders
+  buildings.box(0x3a3e48, 44, -0.78, 0, 104, 1.51, 260)
+  buildings.box(0x383644, 66, -0.78, -3, 111, 1.5, 95)
   for (let z = -128; z <= 128; z += 16) {
-    buildings.box(0x525763, -8.3, -0.05, z, 0.65, 1.35, 15.8)
-    buildings.box(0x282d38, -8.3, 0.85, z, 0.32, 0.55, 0.32)
+    buildings.box(0x575d6a, -8.35, -0.04, z, 0.78, 1.4, 15.8)
+    far.box(0x2a2f39, -8.85, -0.82, z, 0.35, 0.65, 3.2) // marine rubber fender
+    far.box(0x232832, -8.3, 0.56, z, 0.34, 0.48, 0.34) // mooring cleat bollard
+    far.box(0x232832, -8.3, 0.80, z, 0.52, 0.14, 0.24)
   }
-  // Distant cable-stayed harbor bridge framing the northern sunset bay behind the cranes
+
+  // Sculpted Diamond-Pylon Cable-Stayed Harbor Bridge over the northern sunset bay
   {
     const bz = -195
-    far.box(0x2d3442, -90, 19, bz, 380, 1.8, 11)
-    far.box(0x475060, -90, 20.3, bz + 5.2, 380, 0.9, 0.55)
+    // Twin concrete box-girder bridge deck + median divider & side parapets
+    far.box(0x323947, -90, 19.2, bz, 390, 2.0, 12.2)
+    far.box(0x4b5465, -90, 20.6, bz + 5.7, 390, 1.0, 0.5)
+    far.box(0x4b5465, -90, 20.6, bz - 5.7, 390, 1.0, 0.5)
+    far.box(0x636c7a, -90, 20.4, bz, 390, 0.75, 0.45)
     for (const px of [-145, -25]) {
+      // Submerged concrete pier pile cap standing in water + fenders
+      buildings.box(0x4d535f, px, -0.4, bz, 10.5, 4.4, 18.5)
       for (const s of [-1, 1]) {
-        far.bar(0x5a616e, V(px, -2, bz + s * 6.8), V(px, 76, bz + s * 1.4), 1.6, true)
+        // Lower outward leg -> upper inward converging A-frame diamond pylon!
+        far.bar(0x636b78, V(px, 1.4, bz + s * 7.8), V(px, 24, bz + s * 6.4), 1.9, true)
+        far.bar(0x68707d, V(px, 24, bz + s * 6.4), V(px, 80, bz + s * 1.4), 1.5, true)
       }
-      far.box(0x5a616e, px, 44, bz, 2.6, 2.4, 9.4)
-      far.box(0x5a616e, px, 72, bz, 2.4, 2.8, 4.8)
-      lights.box(new T.Color(4, 0.14, 0.08), px, 77.5, bz, 0.6, 0.6, 0.6)
-      for (let dx = 18; dx <= 96; dx += 15) {
+      far.box(0x636b78, px, 46, bz, 2.8, 2.4, 8.8)
+      far.box(0x636b78, px, 75, bz, 2.6, 3.0, 4.4)
+      far.bar(0x68707d, V(px, 76.5, bz), V(px, 86, bz), 0.35)
+      lights.box(new T.Color(4.5, 0.14, 0.08), px, 86.4, bz, 0.7, 0.7, 0.7)
+      for (let dx = 16; dx <= 104; dx += 14) {
         for (const s of [-1, 1]) {
-          far.bar(0x9aa2ad, V(px, 70 - dx * 0.12, bz), V(px + s * dx, 19.9, bz), 0.11, true)
+          farMetal.bar(0xadb5c2, V(px, 73 - dx * 0.12, bz), V(px + s * dx, 20.1, bz), 0.095, true)
         }
       }
     }
-    for (let x = -270; x <= 90; x += 26) {
-      far.box(0x222834, x, 22.8, bz, 0.25, 5.5, 0.25)
-      lights.box(new T.Color(3.2, 2.4, 1.4), x, 25.5, bz, 0.45, 0.22, 0.8)
+    for (let x = -270; x <= 90; x += 24) {
+      farMetal.box(0x282f3b, x, 22.8, bz, 0.24, 5.4, 0.24)
+      lights.box(new T.Color(3.4, 2.6, 1.6), x, 25.6, bz, 0.5, 0.24, 0.85)
     }
   }
-  // Varied architectural coastal skyline with chamfered, cylindrical, and sloped high-rise profiles.
+
+  // Coastal Skyline: Chamfered, cylindrical, and setback high-rises with rooftop mechanical penthouses & glass mullions
   for (let i = 0; i < 270; i++) {
     const a = i * 0.142,
       r = 172 + rng() * 156,
       x = 50 + Math.cos(a) * r,
       z = Math.sin(a) * r
-    const h = 10 + Math.pow(rng(), 2.4) * 58
-    const w = 7.5 + rng() * 12,
-      d = 8 + rng() * 10
-    const tint = [0xa4b0bd, 0x8994a2, 0xc3c4c7, 0x95a2b2][i % 4]
+    const h = 11 + Math.pow(rng(), 2.3) * 62
+    const w = 8.0 + rng() * 12,
+      d = 8.2 + rng() * 10
+    const tint = [0xa8b5c4, 0x8e99a8, 0xc7c9ce, 0x9aa8b8][i % 4]
     const kind = i % 5 === 0 ? 'round' : i % 5 === 1 ? 'oct' : 'chamfer'
     const yaw = (i % 4) * (Math.PI * 0.25)
     skyline.shapedTower(kind, tint, x, h / 2 - 1, z, w, h, d, yaw)
-    if (h > 26) {
-      const sh = 6 + rng() * 15
+    if (h > 25) {
+      const sh = 7 + rng() * 16
       skyline.shapedTower(i % 3 === 0 ? 'wedge' : kind, tint, x, h + sh / 2 - 1, z, w * 0.68, sh, d * 0.68, yaw)
-      far.box(steel, x, h + sh - 1, z, w * 0.42, 1.8, d * 0.42, yaw)
+      far.box(steel, x, h + sh - 1, z, w * 0.44, 2.2, d * 0.44, yaw)
+      if (i % 2 === 0) {
+        // Rooftop parapet trim + HVAC/communication crown mast
+        far.box(0x2a313c, x + w * 0.14, h + sh + 0.3, z, w * 0.16, 1.4, d * 0.16, yaw)
+      }
       if (i % 3 === 0) {
-        far.bar(steel, V(x, h + sh, z), V(x, h + sh + 7.5, z), 0.16)
-        lights.box(new T.Color(4, 0.08, 0.04), x, h + sh + 7.6, z, 0.65, 0.65, 0.65)
+        farMetal.bar(galvanized, V(x, h + sh, z), V(x, h + sh + 8.5, z), 0.15)
+        lights.box(new T.Color(4.2, 0.08, 0.04), x, h + sh + 8.6, z, 0.68, 0.68, 0.68)
       }
     }
   }
-  // Stacked corrugated freight containers in the infield.
+
+  // Stacked Corrugated Shipping Containers (true PBR steel + normal relief ribs + locking bars)
   for (let i = 0; i < 16; i++)
     for (let row = 0; row < 3; row++) {
       const z = -87 + i * 11.85,
@@ -403,32 +518,41 @@ function port(scene, concrete, metal) {
       const count = 1 + Math.floor(rng() * 3)
       for (let k = 0; k < count; k++) {
         const y = 1.32 + k * 2.64,
-          clr = [0x9e3a22, 0x245484, 0x195d6d, 0xa54b27, 0x656663, 0xc77027][Math.floor(rng() * 6)]
+          clr = [0xa33d24, 0x26588a, 0x1b6475, 0xab4f29, 0x696b68, 0xcc7428][Math.floor(rng() * 6)]
         cargo.box(clr, x, y, z, 2.55, 2.62, 11.74)
-        for (let l = -16; l <= 16; l++) cargo.box(clr, x - 1.287, y, z + l * 0.347, 0.045, 2.47, 0.15)
+        for (let l = -16; l <= 16; l++) cargo.box(clr, x - 1.287, y, z + l * 0.347, 0.048, 2.47, 0.15)
         for (const s of [-1, 1]) {
-          cargo.box(steel, x + s * 0.77, y, z + 5.9, 0.055, 2.53, 0.045)
+          cargo.box(galvanized, x + s * 0.77, y, z + 5.9, 0.055, 2.53, 0.045)
           cargo.box(clr, x, y + s * 1.25, z + 5.9, 2.52, 0.09, 0.049)
         }
         cargo.box(white, x - 0.89, y + 0.88, z + 5.91, 0.38, 0.24, 0.033)
       }
     }
-  // Pit garages, glass control floor, long grandstand roof.
+
+  // Detailed Pit Complexes & Multi-Tier Spectator Grandstands with Reflective Race Control Glazing
   for (let j = 0; j < 2; j++) {
     const x = 12 + 26 * j,
       z = 22 - j * 83
-    buildings.box(steel, x, 3, z, 7.5, 6, 52)
-    buildings.box(0x303844, x, 6.7, z, 8.3, 1.7, 52)
-    buildings.box(0xd2d4cc, x, 7.7, z, 10, 0.33, 53, 0, 0, 0.055)
+    // Main masonry concrete pit hall + rooftop HVAC units & steel canopy trusses
+    buildings.box(steel, x, 3, z, 7.6, 6, 52)
+    buildings.box(0x2a313d, x, 6.75, z, 8.6, 1.75, 52.4)
+    buildings.box(0xd5d8d0, x, 7.75, z, 10.6, 0.38, 53.5, 0, 0, 0.055)
+    for (let u = -18; u <= 18; u += 12) {
+      farMetal.box(galvanized, x + 1.4, 8.2, z + u, 1.6, 0.7, 2.2)
+    }
     for (let i = 0; i < 10; i++) {
       const t = z - 23 + i * 5.1
-      buildings.box(0x232434, x - 3.8, 1.83, t, 0.1, 3.7, 4.58)
-      buildings.box(0x254159, x - 4.17, 6.66, t, 0.12, 1.4, 4.93)
-      lights.box(new T.Color(2, 1.7, 1), x - 3.94, 3.6, t, 0.1, 0.054, 4.2)
-      buildings.box(0xffcf27, x - 3.96, 4, t, 0.2, 0.23, 5.1)
+      // Concrete divider columns + recessed corrugated shutter doors + sky-lit Race Control glass windows + pit strip lights
+      buildings.box(0x4f5562, x - 3.85, 2.0, t - 2.52, 0.32, 4.0, 0.32)
+      cargo.box(0x252836, x - 3.82, 1.83, t, 0.1, 3.65, 4.55)
+      glass.box(0x1f3a52, x - 4.22, 6.70, t, 0.10, 1.38, 4.78)
+      farMetal.box(0x171b24, x - 4.24, 6.70, t - 2.48, 0.14, 1.5, 0.14)
+      lights.box(new T.Color(2.2, 1.8, 1.1), x - 3.96, 3.62, t, 0.1, 0.06, 4.25)
+      buildings.box(0xffcf27, x - 3.98, 4.02, t, 0.22, 0.24, 5.1)
     }
   }
-  // Ship-to-shore gantry cranes with paired booms, cables, ladders and lifting blocks.
+
+  // Hero Panamax Ship-to-Shore (STS) Maritime Gantry Cranes: wheel bogies, catwalks, machinery house, glass cab & suspended container!
   for (const [x, z, rot, size] of [
     [-27, 16, 0.34, 0.92],
     [-39, -37, -0.4, 1.14],
@@ -444,36 +568,66 @@ function port(scene, concrete, metal) {
         y * size,
         z + (v * Math.cos(rot) - u * Math.sin(rot)) * size,
       )
-    const bar = (a, b, r, c = 0xbf4f24) => far.bar(c, p(...a), p(...b), r * size, true)
+    const bar = (a, b, r, c = 0xc34f24, targetBatch = far) => targetBatch.bar(c, p(...a), p(...b), r * size, true)
+    const boxAt = (u, y, v, w, h, d, c, targetBatch = far) => {
+      const wpos = p(u, y, v)
+      targetBatch.box(c, wpos.x, wpos.y, wpos.z, w * size, h * size, d * size, rot)
+    }
     for (const s of [-1, 1]) {
       for (const k of [-1, 1]) {
-        bar([s * 6, -1, k * 6], [s * 3.7, 18, k * 2], 1.1)
-        bar([s * 6, 3, k * 5.4], [s * 3.7, 16, -k * 2], 0.35)
+        // Tapered portal legs resting on heavy bogie wheel trucks
+        bar([s * 6.2, -0.6, k * 6.0], [s * 3.7, 18.2, k * 2.0], 1.12)
+        bar([s * 6.1, 3.0, k * 5.4], [s * 3.7, 16.0, -k * 2.0], 0.36)
+        boxAt(s * 6.2, 0.25, k * 6.0, 2.2, 1.3, 1.4, 0x262b34, farMetal)
       }
-      bar([-17, 18, s * 1.6], [32, 18, s * 1.6], 0.77)
-      bar([-17, 19.6, s * 1.6], [32, 19.6, s * 1.6], 0.35)
-      for (let i = -16; i < 32; i += 2) bar([i, 18, s * 1.6], [i + 2, 19.6, s * 1.6], 0.16)
-      bar([-9, 18, s * 1.6], [-3, 30, s * 0.93], 0.68)
-      bar([2, 18, s * 1.6], [-3, 30, s * 0.93], 0.68)
-      for (const u of [-16, 13, 30]) bar([-3, 30, s * 0.93], [u, 19, s * 1.6], 0.088, ink)
-      bar([17, 18, s * 1.2], [17, 10, s * 0.85], 0.065, ink)
-      bar([-5, 5, s * 4.8], [5, 5, s * 4.8], 0.68)
+      // Cantilever main twin box-girders + upper tension chords + diagonal Web bracing + side catwalks
+      bar([-18, 18.2, s * 1.65], [34, 18.2, s * 1.65], 0.82)
+      bar([-18, 19.9, s * 1.65], [34, 19.9, s * 1.65], 0.36)
+      for (let i = -16; i < 32; i += 2.4) bar([i, 18.2, s * 1.65], [i + 2.4, 19.9, s * 1.65], 0.16)
+      bar([-9, 18.2, s * 1.65], [-3, 30.8, s * 0.92], 0.70)
+      bar([2, 18.2, s * 1.65], [-3, 30.8, s * 0.92], 0.70)
+      // Taut black tension forestays/backstays & visible twin trolley hoist cables
+      for (const u of [-16, 13, 32]) bar([-3, 30.8, s * 0.92], [u, 19.2, s * 1.65], 0.10, ink, farMetal)
+      bar([17, 18.2, s * 1.2], [17, 10.2, s * 0.85], 0.105, ink, farMetal)
+      bar([-5, 5.2, s * 4.8], [5, 5.2, s * 4.8], 0.70)
     }
-    bar([15.6, 10, 0], [18.4, 10, 0], 1.2, yellow)
-    bar([-15, 20, 0], [-10, 20, 0], 3.95, white)
-    const pos = p(-3, 30, 0)
-    lights.box(new T.Color(4, 0.08, 0.02), pos.x, pos.y, pos.z, 0.32, 0.32, 0.32)
+    // Machinery house atop back girder, glazed operator cab, & active spreader hoisting 40ft container!
+    boxAt(-11.5, 20.6, 0, 7.6, 2.8, 4.2, 0xeaece9, far)
+    boxAt(14.5, 16.5, 2.2, 2.4, 1.9, 1.9, 0x1b344a, glass)
+    boxAt(17.0, 10.2, 0, 1.6, 0.7, 3.6, yellow, farMetal)
+    boxAt(17.0, 8.2, 0, 2.6, 2.6, 11.6, 0x26588a, cargo)
+    const pos = p(-3, 30.8, 0)
+    lights.box(new T.Color(4.2, 0.08, 0.02), pos.x, pos.y, pos.z, 0.34, 0.34, 0.34)
   }
+
+  // Sculpted Moored Ocean Container Vessels (flared raked bow + terraced 5-deck superstructure + funnel + container bays)
   for (const [x, z] of [
     [-67, -49],
     [115, 112],
     [-48, 92],
   ]) {
-    far.box(0x222c3b, x, 1.4, z, 17, 5, 79)
-    far.box(0x8f301e, x, 0.05, z, 17.2, 2, 79)
-    far.box(0xefeeeb, x, 7, z + 28, 13, 8, 11)
-    for (let i = 0; i < 8; i++) far.box(i % 2 ? 0xad4f34 : 0x295879, x, 5, z - 34 + 7 * i, 14, 4, 6.8)
+    // Tapered flared bow extending forward (-Z) seamlessly joined to main parallel midbody hull
+    far.box(0x1f2b3b, x, 1.5, z + 5, 17, 5.2, 60)
+    far.unit('bow', 0x1f2b3b, x, 1.5, z - 36, 16.8, 5.2, 22)
+    far.box(0x8e301e, x, -0.5, z + 5, 17.3, 1.8, 60.2)
+    far.unit('bow', 0x8e301e, x, -0.5, z - 35.8, 17.0, 1.8, 21.8)
+    far.box(0xd9dde2, x, 4.3, z + 5, 17.4, 0.35, 60.4)
+    // Multi-tier white bridge house aft with cantilevered bridge wings, recessed bridge glass, funnel & radar mast
+    far.box(0xeeedea, x, 6.4, z + 27, 14.5, 4.8, 11.5)
+    far.box(0xf4f4f1, x, 10.0, z + 27, 13.6, 2.8, 9.6)
+    far.box(0xf7f7f5, x, 12.6, z + 26.5, 18.4, 1.8, 4.8) // bridge wings!
+    glass.box(0x132638, x, 12.7, z + 24.0, 16.2, 0.95, 0.25) // navigation bridge windows
+    far.box(0xc93b24, x, 12.2, z + 30.8, 3.8, 4.4, 4.6) // ship funnel stack
+    far.box(0x181c24, x, 14.7, z + 30.8, 4.0, 1.0, 4.8)
+    farMetal.bar(galvanized, V(x, 13.5, z + 26.5), V(x, 21.5, z + 26.5), 0.16)
+    lights.box(new T.Color(3.5, 3.5, 3.2), x, 21.7, z + 26.5, 0.4, 0.4, 0.4)
+    // Corrugated deck container bays
+    for (let i = 0; i < 6; i++)
+      for (const row of [-4.2, 0, 4.2]) {
+        cargo.box((i + (row > 0 ? 1 : 0)) % 2 ? 0xad4f34 : 0x295879, x + row, 5.4, z - 20 + 7.2 * i, 3.4, 3.8, 6.8)
+      }
   }
+
   skyline.build(
     scene,
     std(0xffffff, {
@@ -481,32 +635,51 @@ function port(scene, concrete, metal) {
       roughnessMap: facade.roughnessMap,
       emissiveMap: facade.emissiveMap,
       bumpMap: facade.bumpMap,
-      bumpScale: 0.08,
+      bumpScale: 0.12,
       emissive: 0xffffff,
-      emissiveIntensity: 0.55,
-      roughness: 0.9,
-      metalness: 0.24,
-      envMapIntensity: 1.3,
+      emissiveIntensity: 0.58,
+      roughness: 0.85,
+      metalness: 0.28,
+      envMapIntensity: 1.45,
     }),
     false,
     false,
   )
-  far.build(scene, new T.MeshLambertMaterial(), false, false)
-  const aged = new T.MeshLambertMaterial({ map: metal })
-  const stone = std(0xffffff, { roughness: 0.61, map: concrete })
-  for (const mat of [aged, stone])
+  // Build EVERY background structure cleanly with PBR materials receiving HDR sun/sky IBL!
+  far.build(scene, std(0xffffff, { roughness: 0.62, metalness: 0.24, envMapIntensity: 1.05 }), false, true)
+  farMetal.build(scene, std(0xffffff, { roughness: 0.34, metalness: 0.78, envMapIntensity: 1.35 }), false, false)
+  glass.build(scene, std(0xffffff, { roughness: 0.10, metalness: 0.78, envMapIntensity: 1.85 }), false, false)
+
+  const agedCargoMat = std(0xffffff, {
+    map: metal,
+    bumpMap: corr,
+    bumpScale: 0.065,
+    roughness: 0.52,
+    metalness: 0.44,
+    envMapIntensity: 1.1,
+  })
+  const stone = std(0xffffff, { roughness: 0.64, metalness: 0.06, map: concrete })
+  for (const mat of [agedCargoMat, stone])
     mat.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
-        'diffuseColor.rgb*=mix(vec3(.61),texture2D(map,vMapUv).rgb*1.8,.65);',
+        'diffuseColor.rgb*=mix(vec3(.62),texture2D(map,vMapUv).rgb*1.75,.65);',
       )
     }
-  cargo.build(scene, aged, true)
+  cargo.build(scene, agedCargoMat, true)
   buildings.build(scene, stone, true)
   lights.build(scene, basic(0xffffff))
+
+  return {
+    update(now) {
+      wave.offset.set(now * 0.012, now * 0.008)
+    },
+  }
 }
+
 export function harbor(scene, asphalt, concrete, metal, arena = 'A') {
   road(scene, asphalt, arena)
-  port(scene, concrete, metal)
-  return signage(scene, arena)
+  const portCtrl = port(scene, concrete, metal)
+  const signs = signage(scene, arena)
+  return { ...signs, ...portCtrl }
 }

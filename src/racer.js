@@ -212,8 +212,8 @@ export function createRacer(template, color) {
   mesh.frustumCulled = false
   mesh.castShadow = mesh.receiveShadow = true
   mesh.material = mesh.material.clone()
-  mesh.material.customProgramCacheKey = () => 'motogp-suit-v1'
-  // Recolor Ch20 leather into a MotoGP two-tone + white racing suit keyed by player color.
+  mesh.material.customProgramCacheKey = () => 'motogp-suit-v2'
+  // Recolor Ch20 leather into an ultra-realistic perforated MotoGP racing suit + glossy clearcoat helmet keyed by player color.
   const tint = new Color(color)
   const suitBadge = createSuitBadges()
   mesh.material.onBeforeCompile = (shader) => {
@@ -234,21 +234,26 @@ export function createRacer(template, color) {
         float origLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         float origMax = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
         float origChroma = origMax - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
-        float grain = mix(0.70, 1.15, clamp(origLum * 2.15, 0.0, 1.0));
+        float foldShade = mix(0.68, 1.16, clamp(origLum * 2.15, 0.0, 1.0));
         float px = vSuitPos.x, py = vSuitPos.y, pz = vSuitPos.z, ax = abs(px);
 
-        vec3 leatherWhite = vec3(0.80, 0.82, 0.86);
-        vec3 darkNavy = vec3(0.014, 0.034, 0.105);
-        vec3 carbonBlack = vec3(0.016, 0.018, 0.025);
-        vec3 sliderGrey = vec3(0.36, 0.39, 0.44);
-        vec3 visorCol = mix(vec3(0.40, 0.45, 0.52), vec3(0.88, 0.92, 0.97),
-          clamp(0.45 + (py - 1.62) * 5.0 - ax * 4.5, 0.0, 1.0));
+        // Micro leather pore grain & 2x2 diagonal twill carbon weave
+        float pore = smoothstep(0.62, 0.90, abs(sin(px * 310.0) * sin(py * 310.0 + pz * 180.0)));
+        float weave = sin((px + py + pz) * 480.0) * sin((px - py + pz) * 480.0);
+        vec3 leatherWhite = vec3(0.84, 0.86, 0.90);
+        vec3 darkNavy = vec3(0.016, 0.038, 0.115);
+        vec3 carbonBlack = vec3(0.022, 0.025, 0.034) * (1.0 + weave * 0.18);
+        vec3 sliderGrey = vec3(0.42, 0.45, 0.50);
+        float visorArc = smoothstep(-0.04, 0.05, py - 1.62) * 0.35 + (1.0 - smoothstep(0.0, 0.13, ax)) * 0.45;
+        vec3 visorCol = mix(vec3(0.18, 0.28, 0.42), vec3(0.76, 0.86, 0.96), clamp(visorArc + 0.18, 0.0, 1.0));
 
         vec3 col = leatherWhite;
         float visorMask = 0.0;
+        float carbonMask = 0.0;
+        float leatherMask = 1.0;
         float keepBright = 0.0;
 
-        // Torso & back pattern (white base, dark navy chest & lower belly panels, color side sweep)
+        // Torso & back pattern (tailored white/navy/player leather panels + tapered back speed hump)
         if (py >= 0.88 && py <= 1.52 && ax < 0.22) {
           float ribInner = mix(0.072, 0.136, smoothstep(1.03, 1.31, py));
           float ribOuter = ribInner + 0.030;
@@ -266,25 +271,32 @@ export function createRacer(template, color) {
           if (py >= 0.93 && py < 1.145 && ax >= ribInner - 0.010 && ax < ribInner) {
             col = suitColor;
           }
-          // Back aerodynamic spine strip below banner & upper shoulders
-          if (pz < -0.045 && ax < 0.044 && py >= 1.16 && py <= 1.27) {
+          // Perforated ventilation dimples on chest & upper abdomen
+          if (pz > 0.025 && py >= 1.02 && py <= 1.26 && ax < 0.115) {
+            col *= mix(1.0, 0.88, pore);
+          }
+          // Tapered aerodynamic back hump seam aligned cleanly from shoulders down to upper waist
+          float humpW = mix(0.018, 0.062, smoothstep(1.26, 1.47, py));
+          if (pz < -0.055 && ax < humpW && py >= 1.38 && py <= 1.485) {
             col = carbonBlack;
+            carbonMask = 1.0;
           }
           if (py > 1.405) {
             col = suitColor;
           }
           if (py > 1.472 && ax < 0.095) {
             col = carbonBlack;
+            carbonMask = 1.0;
           }
-          // Groin / inner hip Kevlar stretch
           if (py < 0.935 && ax < 0.068) {
             col = carbonBlack;
+            carbonMask = 1.0;
           }
-          // Fine front zipper seam
           if (pz > 0.03 && ax < 0.0042 && py >= 0.90 && py <= 1.475) {
             col = carbonBlack;
+            carbonMask = 1.0;
           }
-          // Clean SPACE AVAILABLE badges (front and upper back, zero sponsor logos)
+          // Clean SPACE AVAILABLE badges (front and upper/lower back, zero sponsor boxes)
           if (py >= 0.96 && py <= 1.40 && ax <= 0.14 && abs(pz) >= 0.028) {
             float bu = pz >= 0.0 ? (0.5 + px / 0.25) : (0.5 - px / 0.25);
             float bv = (py - 0.96) / 0.44;
@@ -297,70 +309,82 @@ export function createRacer(template, color) {
           }
         }
 
-        // Arms, cuffs & gloves
+        // Arms, cuffs & carbon-knuckle racing gloves
         if (ax >= 0.175 && py > 1.22) {
           if (ax < 0.275 && py > 1.35) {
             col = ax > 0.245 ? leatherWhite : suitColor;
           } else if (ax < 0.625) {
             bool armPanel = ax > 0.41 && py < 1.425 && pz > -0.028;
             col = armPanel ? (py > 1.405 ? suitColor : leatherWhite) : carbonBlack;
+            if (!armPanel) carbonMask = 1.0;
           } else if (ax < 0.688) {
             col = suitColor;
           } else {
             bool palmPad = origMax > 0.085 && origChroma < 0.045;
             bool cuffTrim = ax < 0.725 && pz > -0.015;
             col = cuffTrim ? suitColor : (palmPad ? sliderGrey * 0.72 : carbonBlack);
+            carbonMask = cuffTrim ? 0.0 : 1.0;
           }
         }
 
-        // Legs, knee sliders & racing boots
+        // Legs, perforated thigh leather, molded knee sliders & articulated race boots
         if (py < 0.905 && ax < 0.24) {
           if (py >= 0.578) {
             bool innerNavy = ax < 0.118 - (0.905 - py) * 0.14 && pz > -0.035;
             bool thighStripe = ax > 0.138 && py > 0.61 && py < 0.87;
             col = innerNavy ? darkNavy : (thighStripe ? suitColor : leatherWhite);
+            if (!innerNavy && !thighStripe) col *= mix(1.0, 0.90, pore);
           } else if (py >= 0.505) {
             col = carbonBlack;
+            carbonMask = 1.0;
           } else if (py >= 0.405) {
             float kd = length(vec2((ax - 0.135) / 0.038, (py - 0.474) / 0.032));
             bool slider = kd < 1.0 && pz > 0.022;
             bool kneeCup = !slider && pz > 0.012 && py < 0.455 && ax > 0.115;
             col = slider ? sliderGrey : (kneeCup ? carbonBlack : suitColor);
             if (slider) keepBright = 1.0;
+            if (kneeCup) carbonMask = 1.0;
           } else if (py >= 0.332) {
             col = suitColor;
           } else if (py >= 0.215) {
             col = carbonBlack;
+            carbonMask = 1.0;
           } else {
             bool soleOrCap = py < 0.034 || (py < 0.112 && pz > 0.052) || (py < 0.118 && pz < -0.082);
             col = soleOrCap ? carbonBlack : suitColor;
+            if (soleOrCap) carbonMask = 1.0;
           }
         }
 
-        // Helmet (matte-black shell + silver chrome mirror visor)
+        // Glossy clearcoat full-face aerodynamic helmet + contoured iridium visor & rubber trim seal
         if (py > 1.52 && ax < 0.16) {
-          bool isVisor = py > 1.575 && py < 1.682 && pz > 0.055 && origMax < 0.035;
-          col = isVisor ? visorCol : vec3(0.011, 0.013, 0.018);
+          leatherMask = 0.0;
+          float browCurve = (py - 1.622) + ax * ax * 1.35;
+          bool inVisor = abs(browCurve) < 0.044 && pz > 0.052 && ax < 0.128 && origMax < 0.045;
+          bool gasket = !inVisor && abs(browCurve) < 0.050 && pz > 0.048 && ax < 0.134 && origMax < 0.045;
+          bool airVent = pz < 0.04 && ax < 0.024 && py > 1.685 && py < 1.725;
+          col = inVisor ? visorCol : (gasket || airVent ? vec3(0.012, 0.014, 0.018) : vec3(0.022, 0.026, 0.034) * (1.0 + weave * 0.12));
           keepBright = 1.0;
-          if (isVisor) {
-            visorMask = 1.0;
-          }
+          if (inVisor) visorMask = 1.0;
         }
 
-        diffuseColor.rgb = col * mix(grain, 1.0, keepBright);`,
+        diffuseColor.rgb = col * mix(foldShade * mix(1.0, 0.94, pore * leatherMask), 1.0, keepBright);`,
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
         float onHelmet = (vSuitPos.y > 1.52 && abs(vSuitPos.x) < 0.16) ? 1.0 : 0.0;
-        float headVisor = (vSuitPos.y > 1.575 && vSuitPos.y < 1.682 && vSuitPos.z > 0.055 && abs(vSuitPos.x) < 0.16) ? 1.0 : 0.0;
-        roughnessFactor = mix(mix(roughnessFactor, 0.34, onHelmet), 0.10, headVisor);`,
+        float browCurveR = (vSuitPos.y - 1.622) + vSuitPos.x * vSuitPos.x * 1.35;
+        float headVisor = (vSuitPos.y > 1.52 && abs(vSuitPos.x) < 0.128 && vSuitPos.z > 0.052 && abs(browCurveR) < 0.044) ? 1.0 : 0.0;
+        float suitRough = mix(0.44, 0.28, (vSuitPos.y < 0.57 && vSuitPos.y > 0.50) ? 1.0 : 0.0);
+        roughnessFactor = mix(mix(suitRough, 0.14, onHelmet), 0.05, headVisor);`,
         )
         .replace(
           '#include <metalnessmap_fragment>',
           `#include <metalnessmap_fragment>
-        float visorMetal = (vSuitPos.y > 1.575 && vSuitPos.y < 1.682 && vSuitPos.z > 0.055 && abs(vSuitPos.x) < 0.16) ? 1.0 : 0.0;
-        metalnessFactor = mix(metalnessFactor, 0.85, visorMetal);`,
+        float browCurveM = (vSuitPos.y - 1.622) + vSuitPos.x * vSuitPos.x * 1.35;
+        float visorMetal = (vSuitPos.y > 1.52 && abs(vSuitPos.x) < 0.128 && vSuitPos.z > 0.052 && abs(browCurveM) < 0.044) ? 1.0 : 0.0;
+        metalnessFactor = mix(metalnessFactor, 0.92, visorMetal);`,
         )
   }
   const bone = (name) => mesh.skeleton.getBoneByName(name)

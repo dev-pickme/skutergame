@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 export const box = new T.BoxGeometry()
-const tube = new T.CylinderGeometry(1, 1, 1, 10)
+const tube = new T.CylinderGeometry(1, 1, 1, 12)
 const chamferUnit = (() => {
   const s = new T.Shape()
   const a = 0.36, b = 0.5
@@ -15,7 +15,7 @@ const chamferUnit = (() => {
   return g
 })()
 const octUnit = new T.CylinderGeometry(0.5, 0.5, 1, 8)
-const roundUnit = new T.CylinderGeometry(0.5, 0.5, 1, 16)
+const roundUnit = new T.CylinderGeometry(0.5, 0.5, 1, 20)
 const wedgeUnit = (() => {
   const s = new T.Shape()
   s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5); s.lineTo(0.5, 0.12); s.lineTo(-0.5, 0.5); s.closePath()
@@ -23,6 +23,74 @@ const wedgeUnit = (() => {
   g.center()
   return g
 })()
+// Sloped concrete Jersey barrier cross-section unit (extruded along Z length 1.0)
+const jerseyUnit = (() => {
+  const s = new T.Shape()
+  s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5)
+  s.lineTo(0.42, -0.26); s.lineTo(0.24, -0.08); s.lineTo(0.20, 0.5)
+  s.lineTo(-0.20, 0.5); s.lineTo(-0.24, -0.08); s.lineTo(-0.42, -0.26); s.closePath()
+  const g = new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false })
+  g.center()
+  return g
+})()
+// Galvanized corrugated W-beam Armco guardrail rail cross-section
+const armcoUnit = (() => {
+  const s = new T.Shape()
+  s.moveTo(-0.5, -0.5); s.lineTo(0.25, -0.5); s.lineTo(0.5, -0.25); s.lineTo(0.15, 0.0)
+  s.lineTo(0.5, 0.25); s.lineTo(0.25, 0.5); s.lineTo(-0.5, 0.5); s.closePath()
+  const g = new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false })
+  g.center()
+  return g
+})()
+// Flat-deck flared Panamax ocean ship bow (top deck stays flush level +Y=0.5 while prow tapers & rakes forward to -Z)
+const shipBowUnit = (() => {
+  const g = new T.BufferGeometry()
+  // Back stern-join quad (z = +0.5): top (-0.5,0.5),(0.5,0.5), bottom (-0.38,-0.5),(0.38,-0.5)
+  // Front raked stem prow edge (z = -0.5): stemhead (0,0.5), stemfoot (0,-0.32)
+  const v = [
+    -0.5,  0.5,  0.5, // 0 back-top-left
+     0.5,  0.5,  0.5, // 1 back-top-right
+     0.38,-0.5,  0.5, // 2 back-bot-right
+    -0.38,-0.5,  0.5, // 3 back-bot-left
+     0.0,  0.5, -0.5, // 4 prow-top
+     0.0, -0.25,-0.46,// 5 prow-bot
+  ]
+  const ix = [
+    0, 4, 1,       // flat foredeck top
+    0, 3, 5,  0, 5, 4, // flared port hull plate
+    1, 4, 5,  1, 5, 2, // flared starboard hull plate
+    3, 2, 5,       // rising keel forefoot
+    0, 1, 2,  0, 2, 3, // back join cap
+  ]
+  const pos = [], norm = [], uv = []
+  const va = new T.Vector3(), vb = new T.Vector3(), vc = new T.Vector3(), n = new T.Vector3()
+  for (let i = 0; i < ix.length; i += 3) {
+    const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3
+    va.set(v[a], v[a + 1], v[a + 2])
+    vb.set(v[b], v[b + 1], v[b + 2])
+    vc.set(v[c], v[c + 1], v[c + 2])
+    n.subVectors(vb, va).cross(vc.clone().sub(va)).normalize()
+    for (const p of [va, vb, vc]) {
+      pos.push(p.x, p.y, p.z)
+      norm.push(n.x, n.y, n.z)
+      uv.push(p.x + 0.5, p.z + 0.5)
+    }
+  }
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  return g
+})()
+const unitGeos = {
+  round: roundUnit,
+  oct: octUnit,
+  wedge: wedgeUnit,
+  chamfer: chamferUnit,
+  jersey: jerseyUnit,
+  armco: armcoUnit,
+  bow: shipBowUnit,
+}
+
 export function mesh(parent, geo, mat, x = 0, y = 0, z = 0) {
   const m = new T.Mesh(geo, mat)
   m.position.set(x, y, z)
@@ -50,6 +118,7 @@ export function seeded(seed) {
 }
 const up = V(0, 1, 0)
 export const align = (a, b) => new T.Quaternion().setFromUnitVectors(up, b.clone().sub(a).normalize())
+
 // Bake static pieces into one draw call per surface finish.
 export class Batch {
   constructor() {
@@ -68,6 +137,15 @@ export class Batch {
   }
   box(c, x, y, z, w, h, d, yaw = 0, rx = 0, rz = 0) {
     this.add(box, c, V(x, y, z), V(w, h, d), new T.Quaternion().setFromEuler(new T.Euler(rx, yaw, rz, 'YXZ')))
+  }
+  unit(kind, c, x, y, z, w, h, d, yaw = 0, rx = 0, rz = 0) {
+    this.add(
+      unitGeos[kind] || box,
+      c,
+      V(x, y, z),
+      V(w, h, d),
+      new T.Quaternion().setFromEuler(new T.Euler(rx, yaw, rz, 'YXZ')),
+    )
   }
   // Map architectural facade UVs proportionally to world metres and keep roofs solid spandrel.
   tower(c, x, y, z, w, h, d, yaw = 0, tileW = 16, tileH = 34) {
@@ -116,6 +194,7 @@ export class Batch {
     return m
   }
 }
+
 export function glowTexture() {
   return paint(128, 128, (c) => {
     const g = c.createRadialGradient(64, 64, 0, 64, 64, 64)
@@ -130,11 +209,12 @@ export function glowTexture() {
     c.fillRect(0, 0, 128, 128)
   })
 }
-// Procedural PBR curtain-wall facade (albedo + roughness + interior glow) for lightweight realism.
+
+// High-resolution procedural PBR architectural curtain-wall (diffuse mullions + glossy glass roughness + interior warm/cool lighting + deep window reveals).
 export function facadeMaps(seed, night = true) {
   const rnd = seeded(seed)
-  const w = 512,
-    h = 512,
+  const w = 1024,
+    h = 1024,
     cols = 24,
     rows = 32
   const cw = w / cols,
@@ -151,66 +231,72 @@ export function facadeMaps(seed, night = true) {
     rc = rough.getContext('2d'),
     ec = emit.getContext('2d'),
     bc = bump.getContext('2d')
-  cc.fillStyle = night ? '#1b2435' : '#68717e'
+  cc.fillStyle = night ? '#1d2637' : '#6f7987'
   cc.fillRect(0, 0, w, h)
-  rc.fillStyle = '#bcbcbc'
+  rc.fillStyle = '#c8c8c8'
   rc.fillRect(0, 0, w, h)
   ec.fillStyle = '#000000'
   ec.fillRect(0, 0, w, h)
-  bc.fillStyle = '#d4d4d4'
+  bc.fillStyle = '#d6d6d6'
   bc.fillRect(0, 0, w, h)
+
   for (let r = 0; r < rows; r++) {
-    const floorLit = rnd() > (night ? 0.36 : 0.65)
-    const warmFloor = rnd() < 0.52
-    const band = r % 8 === 0
-    if (band) {
-      cc.fillStyle = night ? '#243045' : '#808997'
-      cc.fillRect(0, r * rh, w, 3)
-      rc.fillStyle = '#929292'
-      rc.fillRect(0, r * rh, w, 3)
-      bc.fillStyle = '#f2f2f2'
-      bc.fillRect(0, r * rh, w, 3)
-    }
+    const floorLit = rnd() > (night ? 0.34 : 0.62)
+    const warmFloor = rnd() < 0.56
+    // Prominent horizontal spandrel floor beam every story & structural cornice every 8 stories
+    const mechBand = r % 8 === 0
+    cc.fillStyle = night ? (mechBand ? '#273348' : '#1b2434') : mechBand ? '#8892a1' : '#737d8c'
+    cc.fillRect(0, r * rh, w, mechBand ? 7 : 3)
+    rc.fillStyle = '#909090'
+    rc.fillRect(0, r * rh, w, mechBand ? 7 : 3)
+    bc.fillStyle = '#f4f4f4'
+    bc.fillRect(0, r * rh, w, mechBand ? 7 : 3)
+
     for (let c = 0; c < cols; c++) {
-      const x = c * cw + 1.8,
-        y = r * rh + 2.4,
-        pw = cw - 3.6,
-        ph = rh - 4.4
-      const lit = floorLit && rnd() > (night ? 0.45 : 0.58)
+      // Heavy architectural pier mullion every 4th column
+      const heavyPier = c % 4 === 0
+      const insetX = heavyPier ? 5 : 3.2
+      const x = c * cw + insetX,
+        y = r * rh + (mechBand ? 8 : 4.2),
+        pw = cw - insetX * 1.8,
+        ph = rh - (mechBand ? 10 : 6.2)
+      const lit = !mechBand && floorLit && rnd() > (night ? 0.42 : 0.58)
       const blind = rnd()
-      const tint = night
-        ? lit
-          ? warmFloor
-            ? '#f7d8a6'
-            : '#c0dcf7'
-          : '#0e1627'
-        : lit
-          ? '#fae0b2'
-          : '#2b4057'
+      const tint = lit
+        ? warmFloor
+          ? '#fae0b4'
+          : '#cbe4fc'
+        : night
+          ? '#10192b'
+          : '#2d4561'
       const paneGrad = cc.createLinearGradient(x, y, x, y + ph)
       paneGrad.addColorStop(0, tint)
-      paneGrad.addColorStop(1, night ? '#101829' : '#3d526b')
+      paneGrad.addColorStop(0.55, night ? '#162238' : '#405b78')
+      paneGrad.addColorStop(1, night ? '#0c1322' : '#24384e')
       cc.fillStyle = lit ? tint : paneGrad
       cc.fillRect(x, y, pw, ph)
-      if (blind > 0.32) {
-        cc.fillStyle = night ? 'rgba(8,12,22,0.36)' : 'rgba(20,30,45,0.2)'
-        cc.fillRect(x, y, pw, ph * (0.22 + blind * 0.32))
+      // Vertical window transom hairline
+      cc.fillStyle = night ? 'rgba(12,18,30,0.48)' : 'rgba(30,45,62,0.28)'
+      cc.fillRect(x + pw * 0.48, y, 2, ph)
+      if (blind > 0.34) {
+        cc.fillStyle = night ? 'rgba(8,12,22,0.34)' : 'rgba(22,32,46,0.22)'
+        cc.fillRect(x, y, pw, ph * (0.20 + blind * 0.34))
       }
-      rc.fillStyle = '#181818'
+      rc.fillStyle = '#141414'
       rc.fillRect(x, y, pw, ph)
-      bc.fillStyle = '#282828'
+      bc.fillStyle = '#222222'
       bc.fillRect(x, y, pw, ph)
       if (lit) {
         const g = ec.createLinearGradient(x, y, x, y + ph)
-        const hi = warmFloor ? (night ? '#ffda9e' : '#ffd28e') : night ? '#b7dbf9' : '#d6ebff'
-        const lo = warmFloor ? (night ? '#7f542b' : '#6c4928') : night ? '#3c5a80' : '#506f90'
+        const hi = warmFloor ? (night ? '#ffe0aa' : '#ffd592') : night ? '#bee0fb' : '#d6ebff'
+        const lo = warmFloor ? (night ? '#7a5027' : '#6c4928') : night ? '#3c5a80' : '#4d6c8d'
         g.addColorStop(0, hi)
         g.addColorStop(1, lo)
         ec.fillStyle = g
         ec.fillRect(x, y, pw, ph)
         if (blind > 0.45) {
-          ec.fillStyle = 'rgba(0,0,0,0.45)'
-          ec.fillRect(x, y, pw, ph * 0.38)
+          ec.fillStyle = 'rgba(0,0,0,0.42)'
+          ec.fillRect(x, y, pw, ph * 0.36)
         }
       }
     }

@@ -378,14 +378,14 @@ def make_uv_speedo_dial(name, p0_g, p1_g, radius, mat, col):
 
 
 def build_rounded_wheel(prefix, axle_g, mats, col):
-    """1:1 Nanrobot wheel: deep rounded tubeless tire, matte-black closed hub motor, silver rim bolts & left brake rotor."""
+    """1:1 Nanrobot wheel: deep UV-treaded pneumatic tire, matte-black closed hub motor, valve stem, silver rim bolts & vented rotor."""
     parts = []
 
-    # 1. Rounded pneumatic tire (chamfered tread crown + subtle center bead groove)
+    # 1. Rounded pneumatic tire (chamfered tread crown + subtle center bead groove + cylindrical tread UVs)
     bm = bmesh.new()
-    r_mid, r_rad, w_half, prof_segs, rev_segs = 0.115, 0.051, 0.058, 16, 32
+    r_mid, r_rad, w_half, prof_segs, rev_segs = 0.115, 0.051, 0.058, 16, 36
     rings = []
-    for k in range(rev_segs):
+    for k in range(rev_segs + 1):
         theta = (k / rev_segs) * 2 * pi
         ring = []
         for s in range(prof_segs + 1):
@@ -397,33 +397,46 @@ def build_rounded_wheel(prefix, axle_g, mats, col):
             v = bm.verts.new(G(wx, cos(theta) * r, sin(theta) * r))
             ring.append(v)
         rings.append(ring)
+    uv_layer = add_uv_layer(bm)
     for k in range(rev_segs):
-        k2 = (k + 1) % rev_segs
+        k2 = k + 1
+        u0, u1 = (k / rev_segs) * 6.0, (k2 / rev_segs) * 6.0
         for s in range(prof_segs):
-            bm.faces.new((rings[k][s], rings[k2][s], rings[k2][s + 1], rings[k][s + 1]))
+            v0, v1 = s / prof_segs, (s + 1) / prof_segs
+            f = bm.faces.new((rings[k][s], rings[k2][s], rings[k2][s + 1], rings[k][s + 1]))
+            uvs = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+            for loop, uv in zip(f.loops, uvs):
+                loop[uv_layer].uv = uv
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     parts.append(new_mesh_obj(prefix + '_Tire', bm, mats['TireRubber'], col))
 
     # 2. Black semi-gloss hub motor center housing (matches black wheels in Image 1 & 5!)
     bm_hub = bmesh.new()
-    bmesh.ops.create_cone(bm_hub, cap_ends=True, cap_tris=False, segments=32, radius1=0.097, radius2=0.097, depth=0.088)
+    bmesh.ops.create_cone(bm_hub, cap_ends=True, cap_tris=False, segments=36, radius1=0.097, radius2=0.097, depth=0.088)
     bmesh.ops.rotate(bm_hub, cent=(0, 0, 0), matrix=Matrix.Rotation(pi * 0.5, 3, 'Y'), verts=bm_hub.verts)
     hub = new_mesh_obj(prefix + '_HubMotor', bm_hub, mats['CarbonFrame'], col)
     add_bevel(hub, 0.005, 2)
     parts.append(hub)
 
-    # Outer narrow alloy rim lip + black dish + 8 bright silver perimeter bolts + center alloy axle nut
+    # Outer narrow alloy rim lip + black dish + 8 bright silver perimeter bolts + center alloy axle nut + valve stem
     for side in (-1, 1):
-        parts.append(make_cyl_pts(f'{prefix}_RimRing{side}', (side * 0.044, 0, 0), (side * 0.049, 0, 0), 0.103, 0.098, mats['CarbonFrame'], col, 32))
+        parts.append(make_cyl_pts(f'{prefix}_RimRing{side}', (side * 0.044, 0, 0), (side * 0.049, 0, 0), 0.103, 0.098, mats['CarbonFrame'], col, 36))
         parts.append(make_cyl_pts(f'{prefix}_CenterBoss{side}', (side * 0.044, 0, 0), (side * 0.052, 0, 0), 0.036, 0.034, mats['CarbonFrame'], col, 18))
         parts.append(make_cyl_pts(f'{prefix}_AxleNut{side}', (side * 0.050, 0, 0), (side * 0.072, 0, 0), 0.020, 0.016, mats['AlloyMetal'], col, 12))
         for b in range(8):
             ba = (b / 8) * 2 * pi
             by, bz = cos(ba) * 0.082, sin(ba) * 0.082
             parts.append(make_cyl_pts(f'{prefix}_Bolt{side}_{b}', (side * 0.044, by, bz), (side * 0.051, by, bz), 0.0046, 0.0046, mats['AlloyMetal'], col, 8))
+    parts.append(make_cyl_pts(prefix + '_ValveStem', (0.038, 0.092, 0.0), (0.048, 0.114, 0.004), 0.0035, 0.003, mats['AlloyMetal'], col, 8))
 
-    # 3. Left stainless perforated brake rotor
-    parts.append(make_cyl_pts(prefix + '_BrakeDisc', (-0.057, 0, 0), (-0.063, 0, 0), 0.076, 0.076, mats['AlloyMetal'], col, 28))
+    # 3. Left stainless floating brake rotor with dark spider carrier & 6 carrier bolts
+    parts.append(make_cyl_pts(prefix + '_BrakeDiscOuter', (-0.058, 0, 0), (-0.062, 0, 0), 0.077, 0.077, mats['AlloyMetal'], col, 32))
+    parts.append(make_cyl_pts(prefix + '_BrakeSpider', (-0.057, 0, 0), (-0.063, 0, 0), 0.052, 0.052, mats['CarbonFrame'], col, 18))
+    for k in range(6):
+        ra = (k / 6) * 2 * pi
+        ry, rz = cos(ra) * 0.045, sin(ra) * 0.045
+        parts.append(make_cyl_pts(f'{prefix}_RotorRivet_{k}', (-0.056, ry, rz), (-0.064, ry, rz), 0.004, 0.004, mats['AlloyMetal'], col, 8))
 
     return join_group(prefix, parts, (0, 0, 0), world_loc=G(*axle_g))
 

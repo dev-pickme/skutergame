@@ -15,7 +15,7 @@ function sky(scene, env) {
   // Clamp the solar disc in the light probe, then light geometry with the matching sun.
   for (let i = 0; i < env.image.data.length; i++) env.image.data[i] = Math.min(0x4c00, env.image.data[i])
   scene.environment = env
-  scene.environmentIntensity = 0.27
+  scene.environmentIntensity = 0.44
   scene.environmentRotation.y = -2.56
   const dome = mesh(
     scene,
@@ -322,24 +322,61 @@ function awards(scene) {
   stage.position.set(center.x, 0, center.z)
   stage.rotation.y = center.yaw
   scene.add(stage)
-  const blocks = [0, -1.19, 1.19].map((x, i) => {
+
+  // Stepped wide brushed-steel victory dais floor + LED rim strip + truss championship backdrop wall
+  const dais = mesh(stage, box, std(0x141821, { metalness: 0.55, roughness: 0.34 }), 0, 0.08, 0.05)
+  dais.scale.set(4.5, 0.16, 2.2)
+  dais.receiveShadow = true
+  const trim = mesh(stage, box, basic(new T.Color(0.22, 0.74, 0.42).multiplyScalar(1.6)), 0, 0.165, 1.15)
+  trim.scale.set(4.52, 0.03, 0.04)
+
+  const wallMat = std(0x10141c, { metalness: 0.45, roughness: 0.38 })
+  const backWall = mesh(stage, box, wallMat, 0, 1.62, -0.82)
+  backWall.scale.set(4.2, 3.05, 0.14)
+  backWall.castShadow = backWall.receiveShadow = true
+  for (const px of [-2.05, 2.05]) {
+    const col = mesh(stage, box, std(0x7c8694, { metalness: 0.8, roughness: 0.28 }), px, 1.62, -0.78)
+    col.scale.set(0.14, 3.15, 0.18)
+  }
+  const backLogo = paint(512, 128, (c, w, h) => {
+    c.fillStyle = '#0B0D10'
+    c.fillRect(0, 0, w, h)
+    c.fillStyle = '#37BD6B'
+    c.fillRect(0, h - 10, w, 10)
+    c.font = 'italic 900 72px Barlow'
+    c.fillStyle = '#FEFFFF'
+    c.textAlign = 'center'
+    c.fillText('SKUTERRAN', w / 2, 76)
+  })
+  mesh(
+    stage,
+    new T.PlaneGeometry(3.6, 0.72),
+    std(0xffffff, { map: backLogo, emissiveMap: backLogo, emissive: 0x37bd6b, emissiveIntensity: 0.28, roughness: 0.35 }),
+    0,
+    2.56,
+    -0.74,
+  )
+
+  const blocks = [0, -1.24, 1.24].map((x, i) => {
     const group = new T.Group(),
-      h = [0.94, 0.64, 0.47][i]
+      h = [0.96, 0.66, 0.49][i]
     group.position.x = x
     stage.add(group)
-    const base = mesh(group, box, std(0x161921, { metalness: 0.35 }), 0, h / 2, 0)
-    base.scale.set(1.18, h, 1.19)
-    base.castShadow = true
+    const base = mesh(group, box, std(0x161a23, { metalness: 0.48, roughness: 0.32 }), 0, h / 2, 0)
+    base.scale.set(1.18, h, 1.18)
+    base.castShadow = base.receiveShadow = true
     const color = [0xffdf12, 0xc3cee0, 0xe89555][i]
-    const rail = mesh(group, box, basic(color), 0, h - 0.042, 0)
-    rail.scale.set(1.18, 0.054, 1.2)
+    const cap = mesh(group, box, std(0x222834, { metalness: 0.62, roughness: 0.28 }), 0, h - 0.02, 0)
+    cap.scale.set(1.24, 0.04, 1.24)
+    const rail = mesh(group, box, std(color, { metalness: 0.75, roughness: 0.22, emissive: color, emissiveIntensity: 0.35 }), 0, h - 0.045, 0)
+    rail.scale.set(1.20, 0.045, 1.22)
     const map = paint(128, 128, (c) => {
       c.fillStyle = 'white'
-      c.font = 'italic 900 135px Barlow'
+      c.font = 'italic 900 132px Barlow'
       c.textAlign = 'center'
-      c.fillText(i + 1, 64, 110)
+      c.fillText(i + 1, 64, 108)
     })
-    mesh(group, new T.PlaneGeometry(0.39, 0.39), basic(color, { map, transparent: true }), 0, h * 0.46, 0.6)
+    mesh(group, new T.PlaneGeometry(0.40, 0.40), basic(color, { map, transparent: true }), 0, h * 0.46, 0.595)
     positions.push(stage.localToWorld(V(x, h - 0.238, 0)))
     return group
   })
@@ -387,17 +424,17 @@ export async function createView(canvas) {
   }
   asphalt[0].colorSpace = T.SRGBColorSpace
   const dome = sky(scene, env)
-  scene.fog = new T.FogExp2(0xe7ab8d, 0.0053)
-  const sun = new T.DirectionalLight(0xffdbac, 3.05)
+  scene.fog = new T.FogExp2(0xe3ab8e, 0.0033)
+  const sun = new T.DirectionalLight(0xffdfba, 3.15)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   Object.assign(sun.shadow.camera, { left: -12, right: 12, bottom: -12, top: 12, near: 0.5, far: 85 })
-  sun.shadow.normalBias = 0.018
-  sun.shadow.bias = -0.00018
-  sun.shadow.radius = 3.8
+  sun.shadow.normalBias = 0.015
+  sun.shadow.bias = -0.00015
+  sun.shadow.radius = 3.2
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
-  const fill = new T.HemisphereLight(0xe6f0ff, 0x776e78, 1.24)
+  const fill = new T.HemisphereLight(0xe6f0ff, 0x776e78, 1.18)
   scene.add(sun, sun.target, fill)
   const arenaScenes = new Map()
   const decorations = typeof __ARENA_MODELS__ === 'undefined' ? [] : __ARENA_MODELS__
@@ -474,6 +511,7 @@ export async function createView(canvas) {
     const lap = arenaLap(activeArena)
     const podD = Math.round(lap * 0.09)
     const arenaScene = arenaScenes.get(activeArena)
+    arenaScene.update?.(animNow)
     const replay = race.replay,
       focus = race.focus,
       now = race.now
