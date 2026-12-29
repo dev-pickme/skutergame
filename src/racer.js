@@ -509,7 +509,7 @@ export function createRacer(template, color) {
       for (const { s, arm, leg, foot, hand, footBind, grip, fingers } of limbs) {
         const inside = clamp01(s * leanDir)
         const outside = clamp01(-s * leanDir)
-        const baseDeck = s < 0 ? v(-0.045, 0.304, -0.21) : v(0.048, 0.318, 0.25)
+        const baseDeck = s < 0 ? v(-0.045, 0.319, -0.18) : v(0.048, 0.333, 0.24)
         const onDeck = baseDeck.clone().add(v(s * 0.042 * inside, 0.014 * inside, 0))
         const footTarget =
           s < 0 && mount < 1
@@ -532,15 +532,15 @@ export function createRacer(template, color) {
           .premultiply(hips.quaternion)
           .invert()
           .multiply(footBind)
-        // Hands follow the turned handlebar grips around steering pivot z = -0.525 without needing torso tilt!
+        // Hands follow the turned handlebar grips around steering pivot z = -0.485 without needing torso tilt!
         const armPole = v(
           s * mixNum(0.24, inside > 0.1 ? 0.94 : 0.44, cornerAmt),
           mixNum(-1.0, inside > 0.1 ? -0.58 : -0.26, cornerAmt),
           mixNum(0.18, inside > 0.1 ? 0.12 : 0.48, cornerAmt),
         )
-        const gx = s * 0.285 * cs + 0.177 * sn
-        const gz = -0.525 - s * 0.285 * sn + 0.177 * cs
-        arm(v(gx, 1.232, gz), armPole)
+        const gx = s * 0.262 * cs + 0.103 * sn
+        const gz = -0.485 - s * 0.262 * sn + 0.103 * cs
+        arm(v(gx, 1.230, gz), armPole)
         hand.quaternion.copy(chainQuat(hand.parent, foreQ)).invert().multiply(steerRotQ).multiply(grip)
         for (const f of fingers) f.joint.quaternion.copy(f.bind).multiply(fingerQ.setFromAxisAngle(f.axis, f.angle))
       }
