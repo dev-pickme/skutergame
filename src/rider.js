@@ -20,22 +20,92 @@ function getPbrMaps() {
     t.anisotropy = 4
     return t
   }
-  const tireBump = mk(256, 256, (c, w, h) => {
-    c.fillStyle = '#d4d4d4'
+  const tireMap = mk(512, 512, (c, w, h) => {
+    c.fillStyle = '#1b1f26'
     c.fillRect(0, 0, w, h)
-    // Center drainage channel & crisp directional V sport tread blocks
-    c.fillStyle = '#383838'
-    c.fillRect(0, h * 0.48, w, h * 0.04)
-    c.lineWidth = 7
-    c.strokeStyle = '#404040'
-    for (let x = -w; x < w * 2; x += 32) {
+    // Subtle shoulder scrub & rubber grain
+    c.fillStyle = '#232831'
+    c.fillRect(0, h * 0.22, w, h * 0.12)
+    c.fillRect(0, h * 0.66, w, h * 0.12)
+    // Molded sidewall contour rings & fine radial ribs
+    c.fillStyle = '#15181e'
+    c.fillRect(0, h * 0.06, w, h * 0.10)
+    c.fillRect(0, h * 0.84, w, h * 0.10)
+    c.strokeStyle = '#282d36'
+    c.lineWidth = 2
+    for (let x = 0; x < w; x += 16) {
       c.beginPath()
-      c.moveTo(x, h * 0.46)
-      c.lineTo(x + 26, h * 0.14)
-      c.moveTo(x + 16, h * 0.54)
-      c.lineTo(x + 42, h * 0.86)
+      c.moveTo(x, h * 0.06)
+      c.lineTo(x + 4, h * 0.18)
+      c.moveTo(x, h * 0.94)
+      c.lineTo(x + 4, h * 0.82)
       c.stroke()
     }
+    // Deep center circumferential drainage channel + staggered sport V-grooves
+    c.fillStyle = '#0c0e12'
+    c.fillRect(0, h * 0.482, w, h * 0.036)
+    c.lineWidth = 14
+    c.lineCap = 'round'
+    c.strokeStyle = '#0e1015'
+    for (let x = -w * 0.5; x < w * 1.5; x += 128) {
+      c.beginPath()
+      c.moveTo(x, h * 0.46)
+      c.lineTo(x + 76, h * 0.24)
+      c.moveTo(x + 64, h * 0.54)
+      c.lineTo(x + 140, h * 0.76)
+      c.stroke()
+    }
+  })
+  tireMap.colorSpace = T.SRGBColorSpace
+  const tireBump = mk(512, 512, (c, w, h) => {
+    c.fillStyle = '#dadada'
+    c.fillRect(0, 0, w, h)
+    // Molded sidewall ribs
+    c.strokeStyle = '#888888'
+    c.lineWidth = 3
+    for (let x = 0; x < w; x += 16) {
+      c.beginPath()
+      c.moveTo(x, h * 0.06)
+      c.lineTo(x + 4, h * 0.18)
+      c.moveTo(x, h * 0.94)
+      c.lineTo(x + 4, h * 0.82)
+      c.stroke()
+    }
+    // Center drainage groove & deeply carved directional sport V tread blocks
+    c.fillStyle = '#242424'
+    c.fillRect(0, h * 0.482, w, h * 0.036)
+    c.lineWidth = 14
+    c.lineCap = 'round'
+    c.strokeStyle = '#262626'
+    for (let x = -w * 0.5; x < w * 1.5; x += 128) {
+      c.beginPath()
+      c.moveTo(x, h * 0.46)
+      c.lineTo(x + 76, h * 0.24)
+      c.moveTo(x + 64, h * 0.54)
+      c.lineTo(x + 140, h * 0.76)
+      c.stroke()
+    }
+    // Secondary shoulder sipes
+    c.lineWidth = 6
+    c.strokeStyle = '#404040'
+    for (let x = 32; x < w; x += 128) {
+      c.beginPath()
+      c.moveTo(x, h * 0.30)
+      c.lineTo(x + 30, h * 0.19)
+      c.moveTo(x + 64, h * 0.70)
+      c.lineTo(x + 94, h * 0.81)
+      c.stroke()
+    }
+  })
+  const tireRough = mk(512, 512, (c, w, h) => {
+    c.fillStyle = '#d4d4d4'
+    c.fillRect(0, 0, w, h)
+    // Satin sidewall rubber vs matte scrubbed contact crown
+    c.fillStyle = '#b4b4b4'
+    c.fillRect(0, 0, w, h * 0.20)
+    c.fillRect(0, h * 0.80, w, h * 0.20)
+    c.fillStyle = '#ececec'
+    c.fillRect(0, h * 0.32, w, h * 0.36)
   })
   const carbonBump = mk(128, 128, (c, w, h) => {
     c.fillStyle = '#888888'
@@ -56,7 +126,7 @@ function getPbrMaps() {
       c.fillRect(0, y, w, 1)
     }
   }, 4)
-  pbrMaps = { tireBump, carbonBump, alloyBrush }
+  pbrMaps = { tireMap, tireBump, tireRough, carbonBump, alloyBrush }
   return pbrMaps
 }
 
@@ -114,7 +184,7 @@ function getScooterGeometries() {
   if (scooterGeo) return scooterGeo
   const wheelArc = new T.TorusGeometry(0.102, 0.0055, 8, 12, Math.PI * 0.28)
   wheelArc.rotateY(Math.PI / 2)
-  const neonStrip = new T.CapsuleGeometry(0.0052, 0.54, 4, 8)
+  const neonStrip = new T.CapsuleGeometry(0.0044, 0.28, 4, 8)
   neonStrip.rotateX(Math.PI / 2)
   scooterGeo = {
     wheelArc,
@@ -151,11 +221,17 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
     clearcoat: 0.35,
   })
   const rubberMat = new T.MeshStandardMaterial({
-    color: 0x13161d,
-    roughness: 0.82,
-    metalness: 0.03,
+    color: 0xffffff,
+    map: pbr.tireMap,
+    roughnessMap: pbr.tireRough,
+    roughness: 0.92,
+    metalness: 0.04,
     bumpMap: pbr.tireBump,
-    bumpScale: 0.007,
+    bumpScale: 0.016,
+  })
+  const accentMat = std(0xf2f4f8, {
+    roughness: 0.24,
+    metalness: 0.14,
   })
   const screenMat = std(0x0c1424, {
     roughness: 0.14,
@@ -169,7 +245,12 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
     emissive: 0xdceeff,
     emissiveIntensity: 0.05,
   })
-  const tailLensMat = basic(new T.Color(0.75, 0.02, 0.02))
+  const tailLensMat = std(0x520006, {
+    roughness: 0.18,
+    metalness: 0.12,
+    emissive: 0xcc000c,
+    emissiveIntensity: 0.40,
+  })
 
   // Dynamic round digital speedometer canvas texture mapped onto right-bar `SpeedoDial`
   const speedoCanvas = document.createElement('canvas')
@@ -237,6 +318,7 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
     if (n.startsWith('ScreenDark')) return screenMat
     if (n.startsWith('HeadGlass')) return headGlassMat
     if (n.startsWith('BrakeTailRed')) return tailLensMat
+    if (n.startsWith('AccentWhite')) return accentMat
     return carbonMat
   }
 
@@ -271,28 +353,39 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
   steerSprungObj.position.set(0, 0, 0)
   steerSprung.add(steerSprungObj)
 
-  // Unsprung front C-suspension swingarm & mudguard pivoted concentric to front axle (-0.485 -> -0.593)
+  const frontZ = -0.635
+  const rearZ = 0.650
+
+  // Unsprung front leading-link suspension swingarm & fenders pivoted concentric to front axle (-0.635)
   const frontSwing = new T.Group()
-  frontSwing.position.set(0, 0.166, -0.593 - steerZ)
+  frontSwing.position.set(0, 0.166, frontZ - steerZ)
   steerUnsprung.add(frontSwing)
   const frontSwingObj = clonePart('FrontSwingarm')
-  frontSwingObj.position.set(0, -0.166, 0.593 + steerZ)
+  frontSwingObj.position.set(0, -0.166, -frontZ + steerZ)
   frontSwing.add(frontSwingObj)
 
-  // Unsprung rear C-suspension swingarm & curved rear mudguard pivoted concentric to rear axle (0, 0.166, 0.593)
+  // Unsprung rear swingarm & bolted mudguard pivoted concentric to rear axle (0, 0.166, 0.650)
   const rearSwing = new T.Group()
-  rearSwing.position.set(0, 0.166, 0.593)
+  rearSwing.position.set(0, 0.166, rearZ)
   unsprung.add(rearSwing)
   const rearSwingObj = clonePart('RearSwingarm')
   rearSwingObj.position.set(0, -0.166, 0)
   rearSwing.add(rearSwingObj)
+
+  // Separated rear monoshock coilover mounted under kicktail arch (0, 0.342, 0.372)
+  const rearShock = new T.Group()
+  rearShock.position.set(0, 0.342, 0.372)
+  sprung.add(rearShock)
+  const rearShockObj = clonePart('RearShock')
+  rearShockObj.position.set(0, 0, 0)
+  rearShock.add(rearShockObj)
 
   // Single-point spinning neon rim marker & cloned Blender rounded wheels + hub motors
   const strip = basic(new T.Color(color).multiplyScalar(1.1))
   const makeWheel = (name) => {
     const w = clonePart(name)
     w.name = name
-    w.position.set(0, 0.166, name === 'FrontWheel' ? -0.593 - steerZ : 0.593)
+    w.position.set(0, 0.166, name === 'FrontWheel' ? frontZ - steerZ : rearZ)
     for (const s of [-1, 1]) {
       const arc = new T.Mesh(g.wheelArc, strip)
       arc.position.x = s * 0.050
@@ -304,11 +397,11 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
   }
   const wheels = ['FrontWheel', 'RearWheel'].map(makeWheel)
 
-  // Left & right deck channel + under-deck neon light strips (following player color & NOS boost)
+  // Left & right under-deck neon strips (clean behind cooling fins & tucked under belly)
   const neon = new Batch()
   for (const s of [-1, 1]) {
-    neon.add(g.neonStrip, white, V(s * 0.136, 0.177, 0.008))
-    neon.add(g.neonStrip, white, V(s * 0.126, 0.138, 0.008))
+    neon.add(g.neonStrip, white, V(s * 0.136, 0.184, 0.095))
+    neon.add(g.neonStrip, white, V(s * 0.106, 0.146, 0.065))
   }
   neon.build(sprung, strip, false, false)
 
@@ -325,22 +418,22 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
   const pool = mesh(root, new T.PlaneGeometry(1.15, 2.05), glow, 0, 0.032, 0)
   pool.rotation.x = -Math.PI / 2
 
-  // Rear mudguard reflector flare anchored onto RearSwingarm
+  // Wraparound brake taillight glare anchored onto ChassisSprung kicktail lip (0, 0.354, 0.452)
   const lamp = new T.Sprite(
     new T.SpriteMaterial({ map: soft, color: 0xff1e0c, depthWrite: false, blending: T.AdditiveBlending }),
   )
-  lamp.position.set(0, 0.022, 0.205)
-  lamp.scale.set(0.32, 0.19, 1)
-  rearSwing.add(lamp)
+  lamp.position.set(0, 0.354, 0.452)
+  lamp.scale.set(0.36, 0.18, 1)
+  sprung.add(lamp)
 
   const light = new T.Sprite(
     new T.SpriteMaterial({ map: soft, depthWrite: false, blending: T.AdditiveBlending }),
   )
-  light.position.set(0, 0.14, 0.15)
+  light.position.set(0, 0.14, 0.08)
   light.scale.set(0.92, 0.42, 1)
   sprung.add(light)
 
-  // Night headlight lens halo & road light beam anchored to lower-headtube projector (0, 0.392, -0.598)
+  // Night headlight lens halo & road light beam anchored to lower-headtube projector (0, 0.402, -0.605)
   const head = new T.Group()
   const halo = new T.Sprite(
     new T.SpriteMaterial({
@@ -351,7 +444,7 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
       blending: T.AdditiveBlending,
     }),
   )
-  halo.position.set(0, 0.395, -0.608 - steerZ)
+  halo.position.set(0, 0.402, -0.614 - steerZ)
   halo.scale.set(0.38, 0.28, 1)
   head.add(halo)
 
@@ -384,6 +477,7 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
       carbonMat,
       alloyMat,
       rubberMat,
+      accentMat,
       screenMat,
       speedoMat,
       headGlassMat,
@@ -406,6 +500,7 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
     beamPivot,
     frontSwing,
     rearSwing,
+    rearShock,
     lamp,
     tailLensMat,
     headGlassMat,
@@ -430,10 +525,10 @@ export function createRider(scene, user, scooterTemplate, template) {
     unsprung = new T.Group()
   scene.add(root)
   root.add(body)
-  wheeliePivot.position.set(0, 0, 0.593)
+  wheeliePivot.position.set(0, 0, 0.650)
   body.add(wheeliePivot)
-  unsprung.position.set(0, 0, -0.593)
-  sprung.position.set(0, 0, -0.593)
+  unsprung.position.set(0, 0, -0.650)
+  sprung.position.set(0, 0, -0.650)
   wheeliePivot.add(unsprung, sprung)
   const racer = createRacer(template, user.color)
   sprung.add(racer.model)
@@ -445,6 +540,7 @@ export function createRider(scene, user, scooterTemplate, template) {
     beamPivot,
     frontSwing,
     rearSwing,
+    rearShock,
     lamp,
     tailLensMat,
     headGlassMat,
@@ -521,8 +617,23 @@ export function createRider(scene, user, scooterTemplate, template) {
 
     sprung.position.y = suspY
     sprung.rotation.x = suspPitch
-    frontSwing.rotation.x = clamp(Math.atan2(-(suspY + suspPitch * 0.48), 0.131), -0.22, 0.25)
-    rearSwing.rotation.x = clamp(Math.atan2(suspY - suspPitch * 0.34, 0.233), -0.22, 0.25)
+    frontSwing.rotation.x = clamp(Math.atan2(-(suspY + suspPitch * 0.445), 0.190), -0.18, 0.22)
+    rearSwing.rotation.x = clamp(Math.atan2(suspY - suspPitch * 0.270, 0.380), -0.18, 0.22)
+    // Track separated rear monoshock coilover between ChassisSprung kicktail arch & RearSwingarm bridge
+    const cosP = Math.cos(suspPitch)
+    const sinP = Math.sin(suspPitch)
+    const topY = suspY + 0.342 * cosP - 0.372 * sinP
+    const topZ = -0.650 + 0.342 * sinP + 0.372 * cosP
+    const rx = rearSwing.rotation.x
+    const cosR = Math.cos(rx)
+    const sinR = Math.sin(rx)
+    const botY = 0.166 + 0.032 * cosR + 0.258 * sinR
+    const botZ = 0.032 * sinR - 0.258 * cosR
+    const dY = botY - topY
+    const dZ = botZ - topZ
+    const shockLen = Math.hypot(dY, dZ)
+    rearShock.rotation.x = (Math.atan2(-dZ, -dY) - -0.138) - suspPitch
+    rearShock.scale.y = clamp(shockLen / 0.14538, 0.65, 1.25)
 
     const duck = clamp(p.speed / (100 / 3.6), 0, 1),
       brake = clamp(-p.acc / 5, 0, 1)
@@ -537,7 +648,7 @@ export function createRider(scene, user, scooterTemplate, template) {
     lamp.material.opacity = flash
     const s = braking && flash > 0.5 ? 1.45 : 1
     lamp.scale.set(0.32 * s, 0.19 * s, 1)
-    tailLensMat.color.setRGB(braking && flash > 0.5 ? 3.2 : 0.72, 0.02, 0.02)
+    tailLensMat.emissiveIntensity = braking && flash > 0.5 ? 1.15 : 0.40
 
     strip.color.set(color).multiplyScalar(activeNos ? (cornerNos ? 1.45 : 1.85) : 1.1)
     drawSpeedo(Math.round((p?.speed || 0) * 3.6), activeNos, activeNos ? gifts[p.nos].color : color)
@@ -553,7 +664,7 @@ export function createRider(scene, user, scooterTemplate, template) {
     unsprung.visible = pool.visible = shadow.visible = head.visible = beam.visible = false
     sprung.visible = false
     racer.model.visible = true
-    sprung.position.set(0, 0, -0.593)
+    sprung.position.set(0, 0, -0.650)
     sprung.rotation.set(0, 0, 0)
     wheeliePivot.rotation.set(0, 0, 0)
     if (racer.model.parent !== body) body.add(racer.model)
