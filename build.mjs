@@ -3,7 +3,8 @@ import { cp, copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promi
 
 await mkdir('dist', { recursive: true })
 await cp('site', 'dist/site', { recursive: true })
-await copyFile('public/kilat.svg', 'dist/site/media/kilat.svg')
+await copyFile('public/logo-icon.png', 'dist/site/media/logo-icon.png')
+await copyFile('public/logo-wordmark.png', 'dist/site/media/logo-wordmark.png')
 for (const face of ['900-italic', '600-normal']) {
   await copyFile('node_modules/@fontsource/barlow/files/barlow-latin-' + face + '.woff2', 'dist/site/media/' + face + '.woff2')
 }
@@ -48,7 +49,9 @@ if (process.argv.includes('--offline')) {
     (await readdir('dist/licenses')).map((name) => readFile('dist/licenses/' + name, 'utf8')),
   )
   const html = (await readFile('index.html', 'utf8'))
-    .replaceAll('./kilat.svg', await encode('kilat.svg', 'image/svg+xml'))
+    .replaceAll('./logo-icon.png', await encode('logo-icon.png', 'image/png'))
+    .replaceAll('./logo-wordmark.png', await encode('logo-wordmark.png', 'image/png'))
+    .replaceAll('./logo-stack.png', await encode('logo-stack.png', 'image/png'))
     .replace('<link rel="stylesheet" href="./main.css">', () => '<style>' + css + '</style>')
     .replace(
       '<script type="module" src="./main.js"></script>',

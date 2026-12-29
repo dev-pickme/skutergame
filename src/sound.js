@@ -1,29 +1,41 @@
-const RACE_TRACK = './race.mp3'
+const MUSIC_KEY = './race.mp3'
+const MUSIC_URLS = ['./race.dat', './race.mp3']
+
+function decodeBase64(dataUrl) {
+  const b64 = dataUrl.split(',')[1]
+  const bin = atob(b64)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return bytes.buffer
+}
 
 export class RaceSound {
   active = false
-  raceMusic = null
+  wanted = true
+  musicBuffer = null
+  musicLoading = null
+  musicSource = null
+  musicGain = null
   musicStarted = false
   musicBlocked = false
 
   constructor() {
     const bundle = typeof document !== 'undefined' ? document.getElementById('assets') : null
     if (bundle && !globalThis.__assetUrls) globalThis.__assetUrls = JSON.parse(bundle.textContent)
-    this.raceMusic = new Audio(globalThis.__assetUrls?.[RACE_TRACK] || RACE_TRACK)
-    this.raceMusic.preload = 'auto'
-    this.raceMusic.loop = true
-    this.raceMusic.volume = 0.42
-    this.raceMusic.addEventListener('error', () => {
-      this.musicBlocked = true
-    })
   }
 
   async create() {
     if (this.ctx) return
     const ctx = (this.ctx = new (globalThis.AudioContext || globalThis.webkitAudioContext)())
+    ctx.onstatechange = () => {
+      this.active = this.wanted && ctx.state === 'running'
+    }
     const gain = (this.master = ctx.createGain())
     gain.connect(ctx.destination)
     gain.gain.value = 0.22
+    this.musicGain = ctx.createGain()
+    this.musicGain.gain.value = 0.42
+    this.musicGain.connect(gain)
     this.motor = ctx.createOscillator()
     this.level = ctx.createGain()
     this.motor.type = 'triangle'
@@ -51,13 +63,46 @@ export class RaceSound {
     }
   }
 
+  async loadMusic() {
+    if (this.musicBuffer || !this.ctx) return this.musicBuffer
+    if (this.musicLoading) return this.musicLoading
+    this.musicLoading = (async () => {
+      try {
+        const embedded = globalThis.__assetUrls?.[MUSIC_KEY]
+        if (embedded?.startsWith('data:')) {
+          this.musicBuffer = await this.ctx.decodeAudioData(decodeBase64(embedded))
+          return this.musicBuffer
+        }
+        for (const url of MUSIC_URLS) {
+          const res = await fetch(url)
+          if (!res.ok) continue
+          const buf = await res.arrayBuffer()
+          this.musicBuffer = await this.ctx.decodeAudioData(buf)
+          return this.musicBuffer
+        }
+        this.musicBlocked = true
+      } catch {
+        this.musicBlocked = true
+      } finally {
+        this.musicLoading = null
+      }
+      return this.musicBuffer
+    })()
+    return this.musicLoading
+  }
+
   async enable() {
+    this.wanted = true
     try {
       await this.create()
-      await this.ctx.resume()
-      this.active = true
+      if (this.ctx.state !== 'running') {
+        await Promise.race([
+          this.ctx.resume().catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 60)),
+        ])
+      }
+      this.active = this.ctx.state === 'running'
       this.musicBlocked = false
-      this.raceMusic.muted = false
     } catch {
       this.active = false
     }
@@ -68,25 +113,36 @@ export class RaceSound {
       await this.enable()
       return
     }
+    this.wanted = false
     this.active = false
-    this.raceMusic.pause()
+    this.stopRaceMusic()
     if (this.ctx) await this.ctx.suspend()
   }
 
   async startRaceMusic() {
     if (!this.active || this.musicBlocked || this.musicStarted) return
     this.musicStarted = true
-    try {
-      await this.raceMusic.play()
-    } catch {
-      this.musicBlocked = true
-      this.musicStarted = false
+    const buffer = await this.loadMusic()
+    if (!buffer || !this.active || !this.musicStarted || this.musicSource) {
+      if (!this.musicSource) this.musicStarted = false
+      return
     }
+    const src = this.ctx.createBufferSource()
+    src.buffer = buffer
+    src.loop = true
+    src.connect(this.musicGain)
+    src.start()
+    this.musicSource = src
   }
 
   stopRaceMusic() {
-    this.raceMusic.pause()
-    this.raceMusic.currentTime = 0
+    if (this.musicSource) {
+      try {
+        this.musicSource.stop()
+        this.musicSource.disconnect()
+      } catch {}
+      this.musicSource = null
+    }
     this.musicStarted = false
   }
 
@@ -143,7 +199,7 @@ export class RaceSound {
   update(p, race, paused) {
     if (!this.active || !this.ctx) return
     const t = this.ctx.currentTime
-    const v = Math.min(1.25, (p?.speed || 0) / 24)
+    const v = Math.min(1.25, (p?.speed || 0) / 34)
     const set = (param, val) => param.setTargetAtTime(val, t, 0.08)
     set(this.master.gain, paused ? 0 : 0.25)
     set(this.motor.frequency, 75 + v * 310 + (p?.nos ? 95 : 0))
@@ -151,7 +207,7 @@ export class RaceSound {
     set(this.road.gain, v * 0.115)
     set(this.wind.gain, v * v * 0.83)
     set(this.crowd.gain, race.phase === 'podium' ? 0.96 : race.phase === 'lights' ? 0.39 : 0.08)
-    this.raceMusic.volume = paused ? 0 : race.phase === 'race' ? 0.42 : race.phase === 'lights' ? 0.12 : 0.04
+    set(this.musicGain.gain, paused ? 0 : race.phase === 'race' ? 0.42 : race.phase === 'lights' ? 0.12 : 0.04)
     if (race.phase === 'race') this.startRaceMusic()
     if (race.phase === 'podium') this.stopRaceMusic()
   }

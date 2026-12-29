@@ -34,14 +34,9 @@ Connector mengirim `POST` ke `http://127.0.0.1:5187/events` dengan header
 }
 ```
 
-Hanya komentar persis `!akubang` yang memasukkan pemain ke grid atau antrean. `username` adalah nama
-yang ditampilkan di atas pembalap.
+Hanya komentar persis `!akubang` yang memasukkan pemain ke grid (selama 60 detik pendaftaran) atau antrean pit (jika grid penuh atau pendaftaran sudah ditutup menuju fase vote/balapan). `username` adalah nama yang ditampilkan di atas pembalap.
 
-Saat fase vote aktif, hanya pemain di grid yang boleh memilih. Gunakan `A` atau `B` untuk
-arena, lalu `3`, `5`, atau `10` untuk jumlah LAP. Teks seperti `vote B` dan `lap 5`
-juga diterima. Satu user memiliki satu suara pada setiap tahap dan suara terakhirnya
-yang dipakai. Setiap tahap berlangsung 10 detik. Jika semua suara kosong, pilihan
-diambil secara acak.
+Setelah fase pendaftaran 60 detik selesai, game masuk ke fase vote Arena lalu vote jumlah LAP. Saat fase vote aktif, hanya pemain di grid yang boleh memilih. Gunakan `A` atau `B` untuk arena, lalu `3`, `5`, atau `10` untuk jumlah LAP. Teks seperti `vote B` dan `lap 5` juga diterima. Satu user memiliki satu suara pada setiap tahap dan suara terakhirnya yang dipakai. Setiap tahap berlangsung 10 detik. Jika semua suara kosong, pilihan diambil secara acak.
 
 ### Gift
 
@@ -57,7 +52,7 @@ diambil secara acak.
 }
 ```
 
-Batas kecepatan dasar 80 km/jam. Setiap unit Gift memberi NOS sesuai nama yang dikirim konektor. Rose 90 km/jam selama 5 detik, Heart Me 100 km/jam selama 8 detik, Galaxy 115 km/jam selama 12 detik, dan Lion 130 km/jam selama 18 detik. Nama lain diperlakukan sebagai Rose.
+Batas kecepatan dasar 120 km/jam. Setiap unit Gift memberi NOS sesuai nama yang dikirim konektor. Rose 130 km/jam selama 5 detik, Heart Me 140 km/jam selama 8 detik, Galaxy 155 km/jam selama 12 detik, dan Lion 170 km/jam selama 18 detik. Nama lain diperlakukan sebagai Rose.
 
 Gunakan `eventId` yang stabil. Untuk Gift berturut-turut, kirim ID berbeda saat jumlah
 Gift bertambah. Jika connector mengirim jumlah kumulatif, sertakan `streakId` dan

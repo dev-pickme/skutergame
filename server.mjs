@@ -147,12 +147,18 @@ export const server = createServer(async (req, res) => {
   const pages = new Map([['/', 'index.html'], ['/index.html', 'index.html'],
     ['/terms', 'terms.html'], ['/privacy', 'privacy.html']])
   const page = pages.get(path) || path.slice(1)
-  const name = game ? 'index.html' : /^(media\/|index\.html$|terms\.html$|privacy\.html$|site\.css$)/.test(page)
-    ? 'site/' + page : page
+  const name =
+    path === '/race.dat'
+      ? 'race.mp3'
+      : game
+        ? 'index.html'
+        : /^(media\/|index\.html$|terms\.html$|privacy\.html$|site\.css$)/.test(page)
+          ? 'site/' + page
+          : page
   try {
     const data = await readFile(new URL('./dist/' + name, import.meta.url))
     res.writeHead(200, {
-      'Content-Type': types[name.split('.').pop()] || 'application/octet-stream',
+      'Content-Type': path === '/race.dat' ? 'application/octet-stream' : types[name.split('.').pop()] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
     })
     res.end(data)

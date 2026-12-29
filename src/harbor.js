@@ -1,14 +1,13 @@
 import * as T from 'three'
-import { city } from './city.js'
-import { LAP, track } from './track.js'
-import { V, Batch, mesh, paint, std, basic, seeded } from './geometry.js'
+import { arenaLap, track } from './track.js'
+import { V, Batch, mesh, paint, std, basic, seeded, facadeMaps } from './geometry.js'
 
 const white = 0xe6e8e9,
   ink = 0x141820,
   yellow = 0xffd513,
   steel = 0x505766
 const rng = seeded(84)
-function ribbon(scene, a, b, y, mat, repeat = 1, start = 0, end = LAP, unit = 0.75) {
+function ribbon(scene, a, b, y, mat, repeat = 1, start = 0, end = 550, unit = 0.75) {
   const n = Math.ceil((end - start) / unit),
     pos = [],
     uv = [],
@@ -33,50 +32,44 @@ function ribbon(scene, a, b, y, mat, repeat = 1, start = 0, end = LAP, unit = 0.
   return m
 }
 function road(scene, asphalt, arena = 'A') {
+  const lap = arenaLap(arena)
   const [map, normalMap, arm] = asphalt
-  const mat = std(0x767984, {
+  const mat = std(0x6b6f78, {
     map,
     normalMap,
     roughnessMap: arm,
     aoMap: arm,
-    normalScale: new T.Vector2(0.53, 0.53),
-    roughness: 0.53,
+    normalScale: new T.Vector2(0.75, 0.75),
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.2,
   })
-  // The alpha channel encodes the strength of wet-road reflections for the post pass.
+  // Dry coarse aggregate tarmac roughness variation without mirror puddles or specular glare.
   mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      `
       #include <roughnessmap_fragment>
       float region = texture2D(roughnessMap,vRoughnessMapUv*vec2(.36,.21)).g;
-      float dry = smoothstep(.48,.72, region*.65+texture2D(roughnessMap,vRoughnessMapUv*.82).g*.35
-        -.12*abs(vRoughnessMapUv.x-1.05));
-      roughnessFactor = mix(.122,.58,dry)*(.65+roughnessFactor);
-      diffuseColor.rgb *= .62 + .42*dry;
+      float grainTonality = smoothstep(.35,.78, region*.65+texture2D(roughnessMap,vRoughnessMapUv*.82).g*.35);
+      roughnessFactor = mix(.82,.96,grainTonality)*(.85+.15*roughnessFactor);
+      diffuseColor.rgb *= .78 + .18*grainTonality;
     `,
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        `
-      #include <opaque_fragment>
-      gl_FragColor.a=.13+dry*.69;
-    `,
-      )
+    )
   }
-  ribbon(scene, -6.3, 6.3, 0, mat, 2.1)
-  const line = std(0xdadfe4, { roughness: 0.49, normalMap }),
-    trim = arena === 'B' ? basic(0x24e4ff) : std(yellow)
+  ribbon(scene, -6.3, 6.3, 0, mat, 2.1, 0, lap)
+  const line = std(0xdadfe4, { roughness: 0.78, normalMap }),
+    trim = std(0x37bd6b, { roughness: 0.65 })
   for (const side of [-1, 1]) {
     const s = side * 4.84
-    ribbon(scene, s - 0.075, s + 0.075, 0.009, line)
-    ribbon(scene, side * 5.77 - 0.07, side * 5.77 + 0.07, 0.012, trim)
+    ribbon(scene, s - 0.075, s + 0.075, 0.009, line, 1, 0, lap)
+    ribbon(scene, side * 5.77 - 0.07, side * 5.77 + 0.07, 0.012, trim, 1, 0, lap)
   }
   const marks = new Batch(),
     curb = new Batch(),
     walls = new Batch(),
     lights = new Batch()
-  for (let d = 0; d < LAP; d += 2) {
+  for (let d = 0; d < lap; d += 2) {
     for (const side of [-1, 1]) {
       const p = track(d, side * 5.26),
         a = track(d - 1, side * 6.12),
@@ -92,13 +85,13 @@ function road(scene, asphalt, arena = 'A') {
         p.z,
         0.63,
         0.045,
-        2.03 * (1 - side * p.curve * 5.27),
+        2.03 * Math.max(0.28, 1 - side * p.curve * 5.27),
         p.yaw,
       )
       walls.box(d % 8 ? 0x454954 : 0x585c63, x, 0.38, z, 0.28, 0.8, ds + 0.02, yaw)
       walls.box(0x191c24, x, 0.78, z, 0.32, 0.09, ds + 0.02, yaw)
       if (d % 8 === 0) {
-        walls.box(steel, x, 1.62, z, 0.07, 2.45, 0.07, yaw)
+        walls.bar(steel, V(x, 0.4, z), V(x, 2.85, z), 0.038)
         if (d % 16 === 0) lights.box(new T.Color(4, 1.2, 0.17), x, 2.87, z, 0.11, 0.15, 0.11)
       }
       if (d % 4 === 0 && d < 175) {
@@ -135,11 +128,11 @@ function road(scene, asphalt, arena = 'A') {
     c.stroke()
   })
   const ads = paint(1280, 154, (c, w, h) => {
-    c.fillStyle = '#111621'
+    c.fillStyle = '#0B0D10'
     c.fillRect(0, 0, w, h)
-    chevrons(c, 28, 24, 3, '#ffdb08', 62, 106)
+    chevrons(c, 28, 24, 3, '#37BD6B', 62, 106)
     c.font = 'italic 900 118px Barlow'
-    c.fillStyle = 'white'
+    c.fillStyle = '#FEFFFF'
     c.textAlign = 'center'
     c.fillText('Space Available', 740, 115, 970)
   })
@@ -154,12 +147,12 @@ function road(scene, asphalt, arena = 'A') {
   for (const side of [-1, 1]) {
     for (const [x, lo, h, m, rep] of [
       [6.11, 0.82, 1.96, fMat, 0.17],
-      [5.905, 0.085, 0.66, aMat, LAP / 100],
+      [5.905, 0.085, 0.66, aMat, 5.5],
     ]) {
       const pos = [],
         uv = [],
         idx = []
-      for (let d = 0; d <= LAP; d++) {
+      for (let d = 0; d <= lap; d++) {
         const p = track(d, x * side),
           i = d * 2
         pos.push(p.x, lo, p.z, p.x, lo + h, p.z)
@@ -193,29 +186,29 @@ function chevrons(c, x, y, count, color, w, h) {
   }
 }
 function signage(scene, arena = 'A') {
+  const lap = arenaLap(arena)
   const batch = new Batch(),
     lamps = new Batch(),
     start = [],
     arches = []
-  const ridge = arena === 'B',
-    accent = ridge ? '#25e4ff' : '#ffdc0f',
-    title = ridge ? 'NEON ' : 'SKUTER',
-    subtitle = ridge ? 'CITY' : 'RAN'
+  const accent = '#37BD6B',
+    title = 'SKUTER',
+    subtitle = 'RAN'
   const banner = paint(2048, 256, (c, w, h) => {
-    c.fillStyle = '#10141b'
+    c.fillStyle = '#0B0D10'
     c.fillRect(0, 0, w, h)
     c.fillStyle = accent
     c.fillRect(0, 0, 316, h)
     c.fillRect(w - 316, 0, 316, h)
     for (let y = 0; y < 4; y++)
       for (let x = 0; x < 5; x++) {
-        c.fillStyle = (x + y) % 2 ? accent : '#18181b'
+        c.fillStyle = (x + y) % 2 ? accent : '#0B0D10'
         c.fillRect(x * 64, y * 64, 64, 64)
         c.fillRect(w - (x + 1) * 64, y * 64, 64, 64)
       }
     c.font = 'italic 900 182px Barlow'
     const x = (w - c.measureText(title + subtitle).width) / 2
-    c.fillStyle = '#ffffff'
+    c.fillStyle = '#FEFFFF'
     c.fillText(title, x, 192)
     c.fillStyle = accent
     c.fillText(subtitle, x + c.measureText(title).width, 192)
@@ -224,10 +217,10 @@ function signage(scene, arena = 'A') {
     c.fillStyle = accent
     c.fillRect(0, 0, w, h)
     c.rotate(-Math.PI / 2)
-    c.fillStyle = '#11141a'
-    c.font = 'italic 900 90px Barlow'
-    c.fillText('SKUTERRAN', -615, 110, 420)
-    chevrons(c, -180, 17, 2, '#11141a', 62, 118)
+    c.fillStyle = '#0B0D10'
+    c.font = 'italic 900 84px Barlow'
+    c.fillText('skuterran.', -615, 108, 420)
+    chevrons(c, -180, 17, 2, '#0B0D10', 62, 118)
   })
   const boards = std(0xffffff, { map: banner, side: T.DoubleSide, emissiveMap: banner, emissive: 0x555555 })
   const flags = std(0xffffff, {
@@ -238,7 +231,7 @@ function signage(scene, arena = 'A') {
     transparent: true,
     opacity: 0.94,
   })
-  for (const d of [0, 112, 309, 438]) {
+  for (const d of [0, Math.round(lap * 0.22), Math.round(lap * 0.48), Math.round(lap * 0.76)]) {
     const arch = new T.Group(),
       sign = new Batch(),
       rim = new Batch()
@@ -256,14 +249,14 @@ function signage(scene, arena = 'A') {
       }
     }
     sign.box(ink, t.x, 5.51, t.z, 14, 1.87, 0.87, t.yaw)
-    for (const y of [4.6, 6.44]) rim.box(new T.Color(2, 1.22, 0.15), t.x, y, t.z, 14, 0.04, 0.97, t.yaw)
+    for (const y of [4.6, 6.44]) rim.box(new T.Color(0.22, 0.74, 0.42).multiplyScalar(2.2), t.x, y, t.z, 14, 0.04, 0.97, t.yaw)
     const f = track(d - 0.448)
     mesh(arch, new T.PlaneGeometry(13.96, 1.78), boards, f.x, 5.52, f.z).rotation.y = t.yaw
     if (!d) {
       sign.box(ink, t.x, 4.04, t.z, 3.5, 0.96, 0.72, t.yaw)
       for (let i = -1; i < 2; i++) {
         const a = track(-0.42, i * 1.06)
-        const signal = mesh(arch, new T.CircleGeometry(0.363, 24), basic(0x2c1314), a.x, 4.03, a.z)
+        const signal = mesh(arch, new T.CircleGeometry(0.363, 36), basic(0x2c1314), a.x, 4.03, a.z)
         signal.rotation.y = t.yaw
         start.push(signal)
       }
@@ -271,11 +264,11 @@ function signage(scene, arena = 'A') {
     sign.build(arch, std(white), true)
     rim.build(arch, basic(white))
   }
-  for (let d = 3; d < LAP; d += 13) {
+  for (let d = 3; d < lap; d += 13) {
     const s = d % 2 ? 1 : -1
     const t = track(d, 6.55 * s)
     if (Math.abs(t.curve) < 0.03) {
-      batch.box(steel, t.x, 3, t.z, 0.062, 6, 0.062)
+      batch.bar(steel, V(t.x, 0, t.z), V(t.x, 6, t.z), 0.034)
       const v = track(d, 7.09 * s)
       const flagMesh = mesh(scene, new T.PlaneGeometry(1.14, 4.22, 5, 3), flags, v.x, 3.84, v.z)
       flagMesh.rotation.set(0.035, t.yaw + s * 0.32, -0.05)
@@ -293,26 +286,56 @@ function signage(scene, arena = 'A') {
   lamps.build(scene, basic(0xffffff))
   return { signals: start, arches }
 }
+function waterNormal() {
+  return paint(
+    256,
+    256,
+    (c, w, h) => {
+      const img = c.createImageData(w, h)
+      const d = img.data
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const u = (x / w) * Math.PI * 2,
+            v = (y / h) * Math.PI * 2
+          const nx =
+            Math.cos(u * 3 + v * 2) * 0.22 +
+            Math.cos(u * 7 - v * 4) * 0.14 +
+            Math.cos(u * 11 + v * 9) * 0.08
+          const ny =
+            Math.sin(u * 2 - v * 4) * 0.24 +
+            Math.sin(u * 6 + v * 5) * 0.14 +
+            Math.sin(u * 10 - v * 8) * 0.08
+          const k = (y * w + x) * 4
+          d[k] = 128 + nx * 120
+          d[k + 1] = 128 + ny * 120
+          d[k + 2] = 255
+          d[k + 3] = 255
+        }
+      }
+      c.putImageData(img, 0, 0)
+    },
+    false,
+  )
+}
 function port(scene, concrete, metal) {
   const far = new Batch(),
     lights = new Batch(),
     cargo = new Batch(),
     buildings = new Batch()
   const skyline = new Batch()
-  const windows = paint(256, 512, (c, w, h) => {
-    const rnd = seeded(1421)
-    c.fillStyle = '#6b707b'
-    c.fillRect(0, 0, w, h)
-    for (let j = 0; j < 16; j++)
-      for (let i = 0; i < 7; i++) {
-        c.fillStyle = rnd() < 0.21 ? '#ffe8ad' : rnd() < 0.7 ? '#c9d7ea' : '#687785'
-        c.fillRect(i * 36 + 3, j * 32 + 3, 31, 21)
-      }
-  })
+  const facade = facadeMaps(1421, false)
+  const wave = waterNormal()
+  wave.repeat.set(56, 56)
   const water = mesh(
     scene,
     new T.PlaneGeometry(1500, 1500),
-    std(0x305368, { metalness: 0.48, roughness: 0.21 }),
+    std(0x1f3f52, {
+      metalness: 0.45,
+      roughness: 0.16,
+      normalMap: wave,
+      normalScale: new T.Vector2(0.32, 0.32),
+      envMapIntensity: 1.5,
+    }),
     0,
     -1.4,
     0,
@@ -320,20 +343,54 @@ function port(scene, concrete, metal) {
   water.rotation.x = -Math.PI / 2
   buildings.box(0x353842, 44, -0.78, 0, 104, 1.51, 260)
   buildings.box(0x343240, 66, -0.78, -3, 111, 1.5, 95)
-  // Silhouettes of the industrial skyline and distant harbour lights.
+  // Waterfront concrete quay edge & dock bollards along the bay
+  for (let z = -128; z <= 128; z += 16) {
+    buildings.box(0x525763, -8.3, -0.05, z, 0.65, 1.35, 15.8)
+    buildings.box(0x282d38, -8.3, 0.85, z, 0.32, 0.55, 0.32)
+  }
+  // Distant cable-stayed harbor bridge framing the northern sunset bay behind the cranes
+  {
+    const bz = -195
+    far.box(0x2d3442, -90, 19, bz, 380, 1.8, 11)
+    far.box(0x475060, -90, 20.3, bz + 5.2, 380, 0.9, 0.55)
+    for (const px of [-145, -25]) {
+      for (const s of [-1, 1]) {
+        far.bar(0x5a616e, V(px, -2, bz + s * 6.8), V(px, 76, bz + s * 1.4), 1.6, true)
+      }
+      far.box(0x5a616e, px, 44, bz, 2.6, 2.4, 9.4)
+      far.box(0x5a616e, px, 72, bz, 2.4, 2.8, 4.8)
+      lights.box(new T.Color(4, 0.14, 0.08), px, 77.5, bz, 0.6, 0.6, 0.6)
+      for (let dx = 18; dx <= 96; dx += 15) {
+        for (const s of [-1, 1]) {
+          far.bar(0x9aa2ad, V(px, 70 - dx * 0.12, bz), V(px + s * dx, 19.9, bz), 0.11, true)
+        }
+      }
+    }
+    for (let x = -270; x <= 90; x += 26) {
+      far.box(0x222834, x, 22.8, bz, 0.25, 5.5, 0.25)
+      lights.box(new T.Color(3.2, 2.4, 1.4), x, 25.5, bz, 0.45, 0.22, 0.8)
+    }
+  }
+  // Varied architectural coastal skyline with chamfered, cylindrical, and sloped high-rise profiles.
   for (let i = 0; i < 270; i++) {
     const a = i * 0.142,
       r = 172 + rng() * 156,
       x = 50 + Math.cos(a) * r,
       z = Math.sin(a) * r
-    const h = 6 + Math.pow(rng(), 3) * 48
-    const w = 6 + rng() * 12
-    skyline.box([0x566875, 0x45525f, 0x81878f, 0x505c6c][i % 4], x, h / 2 - 1, z, w, h, 8 + rng() * 9)
-    if (h > 29) {
-      far.box(steel, x, h, z, w * 0.65, 3, 7)
+    const h = 10 + Math.pow(rng(), 2.4) * 58
+    const w = 7.5 + rng() * 12,
+      d = 8 + rng() * 10
+    const tint = [0xa4b0bd, 0x8994a2, 0xc3c4c7, 0x95a2b2][i % 4]
+    const kind = i % 5 === 0 ? 'round' : i % 5 === 1 ? 'oct' : 'chamfer'
+    const yaw = (i % 4) * (Math.PI * 0.25)
+    skyline.shapedTower(kind, tint, x, h / 2 - 1, z, w, h, d, yaw)
+    if (h > 26) {
+      const sh = 6 + rng() * 15
+      skyline.shapedTower(i % 3 === 0 ? 'wedge' : kind, tint, x, h + sh / 2 - 1, z, w * 0.68, sh, d * 0.68, yaw)
+      far.box(steel, x, h + sh - 1, z, w * 0.42, 1.8, d * 0.42, yaw)
       if (i % 3 === 0) {
-        far.box(steel, x, h + 3, z, 0.28, 8, 0.28)
-        lights.box(new T.Color(4, 0.05, 0.03), x, h + 7, z, 0.73, 0.75, 0.73)
+        far.bar(steel, V(x, h + sh, z), V(x, h + sh + 7.5, z), 0.16)
+        lights.box(new T.Color(4, 0.08, 0.04), x, h + sh + 7.6, z, 0.65, 0.65, 0.65)
       }
     }
   }
@@ -419,7 +476,18 @@ function port(scene, concrete, metal) {
   }
   skyline.build(
     scene,
-    new T.MeshLambertMaterial({ map: windows, emissiveMap: windows, emissive: 0x604d39 }),
+    std(0xffffff, {
+      map: facade.map,
+      roughnessMap: facade.roughnessMap,
+      emissiveMap: facade.emissiveMap,
+      bumpMap: facade.bumpMap,
+      bumpScale: 0.08,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.55,
+      roughness: 0.9,
+      metalness: 0.24,
+      envMapIntensity: 1.3,
+    }),
     false,
     false,
   )
@@ -439,7 +507,6 @@ function port(scene, concrete, metal) {
 }
 export function harbor(scene, asphalt, concrete, metal, arena = 'A') {
   road(scene, asphalt, arena)
-  if (arena === 'B') city(scene)
-  else port(scene, concrete, metal)
+  port(scene, concrete, metal)
   return signage(scene, arena)
 }

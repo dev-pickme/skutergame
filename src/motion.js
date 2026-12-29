@@ -14,9 +14,9 @@ export class MotionBuffer {
     const last = this.frames.at(-1)
     if (last && (time < last.time || time - last.time > 0.25)) this.reset()
     if (this.frames.length && last.time === time) return
-    const poses = race.riders.map(({ d, speed, finish, side, lean, drift, acc }) => ({
+    const poses = race.riders.map(({ d, speed, finish, side, lean, steer, drift, acc, rub, rubDir, fall, fallDir, wheelie, nosCorner }) => ({
       d: finish == null ? d : d + Math.min(38, (time - finish) * speed),
-      speed, side, lean, drift, acc,
+      speed, side, lean, steer: steer || 0, drift, acc, rub: rub || 0, rubDir: rubDir || 0, fall: fall || 0, fallDir: fallDir || 1, wheelie: wheelie || 0, nosCorner: Boolean(nosCorner),
     }))
     this.frames.push({ time, poses })
     if (this.frames.length > 16) this.frames.shift()
@@ -34,11 +34,17 @@ export class MotionBuffer {
     while (frames.length > 2 && frames[1].time <= this.cursor) frames.shift()
     const [a, b] = frames
     const t = clamp((this.cursor - a.time) / (b.time - a.time), 0, 1)
+    const s = t * t * (3 - 2 * t)
     return race.riders.map((p, i) => {
       const u = a.poses[i], v = b.poses[i]
       const mix = key => u[key] + (v[key] - u[key]) * t
-      return { id: p.id, d: mix('d'), speed: mix('speed'), side: mix('side'),
-        lean: mix('lean'), drift: mix('drift'), acc: mix('acc'), nos: p.finish == null ? p.nos : null }
+      const smooth = key => u[key] + (v[key] - u[key]) * s
+      return { id: p.id, d: mix('d'), speed: mix('speed'), side: smooth('side'),
+        lean: smooth('lean'), steer: smooth('steer'), drift: smooth('drift'), acc: smooth('acc'),
+        rub: v.rub > 0 ? smooth('rub') : 0, rubDir: v.rubDir || 0,
+        fall: v.fall > 0 ? mix('fall') : 0, fallDir: v.fallDir || 1,
+        wheelie: smooth('wheelie'), nosPaused: false, nosCorner: v.nosCorner,
+        nos: p.finish == null ? p.nos : null }
     })
   }
 }

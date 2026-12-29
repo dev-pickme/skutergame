@@ -10,26 +10,21 @@ const shapes = {
     [45, -96], [51, -82], [51, -59], [55, -46], [70, -35], [86, -22], [91, -9],
     [89, 5], [75, 27], [54, 56], [40, 78], [30, 91], [17, 94], [5, 87],
   ],
-  B: [
-    [0, 72], [0, 30], [-13, 9], [-43, 8], [-68, -7], [-71, -30], [-59, -49],
-    [-31, -55], [-7, -44], [18, -55], [48, -63], [70, -49], [75, -23], [62, -2],
-    [43, 12], [47, 35], [68, 53], [61, 76], [36, 88], [12, 91], [-4, 82],
-  ],
 }
 
 export const arenas = Object.freeze({
-  A: Object.freeze({ id: 'A', name: 'Sirkuit Dermaga', short: 'DERMAGA', color: '#ffdb08' }),
-  B: Object.freeze({ id: 'B', name: 'Neon City', short: 'NEON CITY', color: '#24e4ff' }),
+  A: Object.freeze({ id: 'A', name: 'Sirkuit Pelabuhan', short: 'PELABUHAN', color: '#37BD6B', length: 550 }),
 })
 export const arenaIds = Object.freeze(Object.keys(arenas))
-const arenaKey = (id) => (arenas[String(id).toUpperCase()] ? String(id).toUpperCase() : 'A')
+const arenaKey = () => 'A'
 export const arenaInfo = (id) => arenas[arenaKey(id)]
+export const arenaLap = (id) => arenaInfo(id ?? active).length
 
-function build(shape) {
+function build(shape, length) {
   const curve = new CatmullRomCurve3(shape.map(([x, z]) => new Vector3(x, 0, z)), true)
-  curve.arcLengthDivisions = 3500
-  const scale = LAP / curve.getLength()
-  const path = Array.from({ length: LAP * 4 }, (_, i) => curve.getPointAt(i / (LAP * 4)).multiplyScalar(scale))
+  curve.arcLengthDivisions = Math.round(length * 6)
+  const scale = length / curve.getLength()
+  const path = Array.from({ length: length * 4 }, (_, i) => curve.getPointAt(i / (length * 4)).multiplyScalar(scale))
   const knot = (i) => path[mod(i, path.length)]
   const points = path.map(({ x, z }, i) => {
     const dir = knot(i + 2).clone().sub(knot(i - 2)).normalize()
@@ -37,10 +32,10 @@ function build(shape) {
     const b = knot(i + 8).clone().sub(knot(i)).normalize()
     return { x, z, dx: dir.x, dz: dir.z, curve: (a.x * b.z - a.z * b.x) / 2 }
   })
-  return { path, points }
+  return { path, points, length }
 }
 
-const tracks = Object.fromEntries(arenaIds.map((id) => [id, build(shapes[id])]))
+const tracks = Object.fromEntries(arenaIds.map((id) => [id, build(shapes[id], arenas[id].length)]))
 let active = 'A'
 export let path = tracks.A.path
 let points = tracks.A.points
@@ -74,9 +69,16 @@ function sample(data, d, side = 0) {
 }
 
 export function track(d, side = 0) {
-  return sample({ path, points }, d, side)
+  return sample(tracks[active], d, side)
 }
 export function arenaTrack(id, d, side = 0) {
   return sample(tracks[arenaKey(id)], d, side)
 }
-export const bend = (d) => points[mod(Math.round(d * 4), points.length)].curve
+export const bend = (d) => {
+  const ix = mod(d * 4, points.length),
+    i = Math.floor(ix),
+    t = ix - i
+  const a = points[i].curve,
+    b = points[(i + 1) % points.length].curve
+  return a + t * (b - a)
+}

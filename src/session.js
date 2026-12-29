@@ -27,10 +27,12 @@ export class Studio {
   reset(demo) {
     this.id = crypto.randomUUID()
     this.race = new Race(demo, { voting: !demo })
+    this.race.autoCamera = this.camera === 'Otomatis'
     this.paused = false
     this.lastEvent = null
     this.events = []
     this.race.onEvent = (type, value) => {
+      if (type === 'camera') this.camera = value
       if (type !== 'vote') this.events.push([type, type === 'boost' ? value.id : value])
     }
   }
@@ -49,7 +51,8 @@ export class Studio {
     const result = this.race.input(e)
     if (result) {
       const [kind, p, choice] = result
-      if (!external && this.race.riders.includes(p)) this.race.focusId = p.id
+      if (!external && this.race.riders.includes(p) && (this.race.phase !== 'race' || this.race.canSpectate(p.id)))
+        this.race.focusId = p.id
       this.events.push(['input', [kind, p.id, choice]])
     }
     return true
@@ -64,14 +67,20 @@ export class Studio {
       case 'camera':
         if (!cameras.includes(value)) return false
         this.camera = value
+        this.race.setAutoCamera(value === 'Otomatis')
         break
       case 'graphics':
         if (!validGraphics(value)) return false
         this.graphics = value
         break
       case 'focus':
-        if (!this.race.riders.some(p => p.id === value)) return false
+        if (!this.race.canSpectate(value)) return false
         this.race.focusId = value
+        {
+          const target = this.race.users.get(value)
+          if (target) target.pulse = this.race.now + 1.4
+          this.race.autoLockUntil = this.race.now + 6
+        }
         break
       case 'start': this.race.start(); break
       case 'reset': this.reset(value === 'demo'); break
@@ -81,13 +90,14 @@ export class Studio {
   }
   snapshot(overlays) {
     const { id, camera, paused, live, graphics, lastEvent, race: r } = this
-    const { phase, round, demo, time, elapsed, now, arena, laps, endDistance, focusId, countdown, voteStage } = r
+    const { phase, round, demo, voting, time, elapsed, now, arena, laps, endDistance, focusId, countdown, voteStage } = r
     return {
       id, camera, paused, live, graphics, overlays, lastEvent,
-      race: { phase, round, demo, time, elapsed, now, arena, laps, endDistance, focusId, countdown, voteStage,
+      race: { phase, round, demo, voting, time, elapsed, now, arena, laps, endDistance, focusId, autoCamera: r.autoCamera, giftFocusId: r.giftFocusId, countdown, voteStage,
         first: r.first ?? null, replay: r.replay ?? null, riders: r.riders, wait: r.wait,
+        lastWinner: r.lastWinner ?? null, topRank: r.topRank ?? null,
         gifts: [...r.users.values()].filter(p => p.credits.length && !r.riders.includes(p) && !r.wait.includes(p)),
-        counts: { arena: r.voteCounts('arena'), lap: r.voteCounts('lap') },
+        counts: { lap: r.voteCounts('lap') },
       },
     }
   }
@@ -107,6 +117,6 @@ export function applySnapshot(race, { riders, wait, gifts, counts, replay, ...st
   gifts.forEach(update)
   race.users = users
   race.rank()
-  race.voteCounts = stage => counts[stage]
+  race.voteCounts = (stage = 'lap') => counts?.[stage] || { 3: 0, 5: 0, 10: 0 }
   Object.defineProperty(race, 'replay', { configurable: true, value: replay })
 }

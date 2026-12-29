@@ -23,7 +23,7 @@ import {
 } from 'lucide'
 import { applySnapshot, cameras as modes, defaults, sliders, validGraphics } from './session.js'
 import { Race, isJoin, formatTime, gifts, DT, HZ, GRID_SECONDS } from './race.js'
-import { LAP, arenaInfo } from './track.js'
+import { arenaLap, mod, arenaInfo } from './track.js'
 import { createView } from './render.js'
 import { RaceSound } from './sound.js'
 import { showVote, mapProjection } from './vote.js'
@@ -84,6 +84,22 @@ let last = 0,
   delay,
   lastRows = ''
 const audio = new RaceSound()
+let audioIcon = false
+const syncAudio = () => {
+  audioIcon = audio.active
+  button(
+    'audio',
+    audio.active ? 'volume-2' : 'volume-x',
+    audio.active ? 'Matikan suara' : 'Aktifkan suara',
+    'M',
+  )
+}
+const unlockAudio = async () => {
+  if (!audio.wanted || audio.active) return
+  await audio.enable()
+  syncAudio()
+  if (audio.active && race?.phase === 'race') audio.startRaceMusic()
+}
 const tags = new Map()
 const credit = (p) => p.credits.reduce((a, g) => a + g.count, 0)
 const dialog = $('dialog'),
@@ -98,15 +114,12 @@ function toast(message) {
 function session(demo) {
   motion.reset()
   race = new Race(demo, { voting: !demo })
-  if (demo && query.get('arena') === 'B') race.arena = 'B'
   lastRows = ''
   race.onEvent = (event, p) => {
     if (event === 'boost') audio.nos()
+    if (event === 'camera') setCamera(p, true)
     if (event === 'countdown' && (p === 0 || p <= 3)) audio.beep(p)
-    if (event === 'voteResult') {
-      if (p.stage === 'arena') toast('Arena terpilih · ' + arenaInfo(p.choice).name)
-      if (p.stage === 'lap') toast('LAP terpilih · ' + p.choice)
-    }
+    if (event === 'voteResult' && p.stage === 'lap') toast('LAP terpilih · ' + p.choice)
     if (event === 'phase') {
       if (p === 'race') {
         audio.cue(960)
@@ -123,7 +136,12 @@ let studio, pending = Promise.resolve(), graphics = { ...defaults }
 function command(action, value) {
   if (overlay) return
   if (!shared) {
-    if (action === 'focus') race.focusId = value
+    if (action === 'focus' && race.canSpectate(value)) {
+      race.focusId = value
+      const target = race.users.get(value)
+      if (target) target.pulse = race.now + 1.4
+      race.autoLockUntil = race.now + 6
+    }
     if (action === 'start') race.start()
     if (action === 'reset') {
       session(value === 'demo')
@@ -146,7 +164,7 @@ function input(e) {
   const result = race.input(e)
   if (!result) return
   const [type, p, choice] = result
-  if (race.riders.includes(p)) race.focusId = p.id
+  if (race.riders.includes(p) && (race.phase !== 'race' || race.canSpectate(p.id))) race.focusId = p.id
   notifyInput(type, p, choice)
 }
 function notifyInput(type, p, choice) {
@@ -233,7 +251,7 @@ function comment() {
     <label>Nama penonton<input list="simPlayers" name="name" required autocomplete="off" maxlength="22" placeholder="Contoh: Rani" value="${escape(lastName)}"></label>
     <datalist id="simPlayers">${players.map(p => `<option value="${escape(p.name)}"></option>`).join('')}</datalist>
     <label>Komentar<input name="message" required maxlength="140" placeholder="Tulis komentar atau pilih di bawah" autocomplete="off"></label>
-    <div class="quick-comments">${['!akubang', 'A', 'B', '3', '5', '10'].map(value =>
+    <div class="quick-comments">${['!akubang', '3', '5', '10'].map(value =>
       `<button type="button" data-message="${value}">${value}</button>`).join('')}</div>
     <p id="simHint"></p>
     <button class="primary"><i data-lucide="message-circle"></i>Kirim komentar</button>`,
@@ -249,7 +267,7 @@ function comment() {
           name + ' · Komentar biasa, tanpa perubahan balapan.')
       }
       lastName = name
-      audio.enable()
+      unlockAudio()
       input({
         type: 'comment',
         eventId: crypto.randomUUID(),
@@ -273,7 +291,7 @@ function updateCommentOptions() {
   const hint = $('simHint')
   if (!hint || hint.dataset.phase === race.phase) return
   hint.dataset.phase = race.phase
-  const options = race.voteStage === 'arena' ? ['A', 'B'] : race.voteStage === 'lap' ? ['3', '5', '10'] : []
+  const options = race.voteStage === 'lap' ? ['3', '5', '10'] : []
   for (const button of fields.querySelectorAll('[data-message]')) {
     button.hidden = button.dataset.message !== '!akubang' && !options.includes(button.dataset.message)
   }
@@ -305,7 +323,7 @@ function sendGift() {
       if (!id && !name) return false
       if (!id) lastName = name
       selected = data.get('gift')
-      audio.enable()
+      unlockAudio()
       input({
         type: 'gift',
         eventId: crypto.randomUUID(),
@@ -334,11 +352,11 @@ function sendGift() {
 function roster() {
   modal(
     'Daftar pembalap',
-    '<p>Pilih pembalap untuk mengikuti kameranya.</p><div class="list">' +
+    '<p>Pilih pembalap yang masih berlomba untuk mengikuti kameranya.</p><div class="list">' +
       race.order
         .map(
           (p, i) =>
-            `<button type="button" class="list-row" data-row="${i}"><b>${i + 1}</b>${escape(p.name)} <span>#${p.number}  ·  ${p.finish != null ? formatTime(p.finish) : Math.round(p.speed * 3.6) + ' km/jam'}</span></button>`,
+            `<button type="button" class="list-row" data-row="${i}" ${p.finish != null ? 'disabled title="Sudah finis"' : ''}><b>${i + 1}</b>${escape(p.name)} <span>#${p.number}  ·  ${p.finish != null ? formatTime(p.finish) : Math.round(p.speed * 3.6) + ' km/jam'}</span></button>`,
         )
         .join('') +
       '</div>' +
@@ -347,7 +365,7 @@ function roster() {
         : ''),
   )
   const frozen = [...race.order]
-  fields.querySelectorAll('[data-row]').forEach(
+  fields.querySelectorAll('[data-row]:not(:disabled)').forEach(
     (el) =>
       (el.onclick = () => {
         command('focus', frozen[el.dataset.row].id)
@@ -449,6 +467,10 @@ function pause(on, synced = false) {
 }
 function setCamera(m, synced = false) {
   if (shared && !synced) return command('camera', m)
+  if (race) {
+    if (!synced) race.setAutoCamera(m === 'Otomatis')
+    else race.autoCamera = m === 'Otomatis'
+  }
   view.setMode(m)
   camera = m
   $('camera').querySelector('span').textContent = m
@@ -472,12 +494,8 @@ function bind() {
   $('resume').onclick = () => pause(false)
   $('audio').onclick = async () => {
     await audio.toggle()
-    button(
-      'audio',
-      audio.active ? 'volume-2' : 'volume-x',
-      audio.active ? 'Matikan suara' : 'Aktifkan suara',
-      'M',
-    )
+    syncAudio()
+    if (audio.active && race?.phase === 'race') audio.startRaceMusic()
   }
   $('full').onclick = async () => {
     try {
@@ -507,21 +525,25 @@ function bind() {
   }
   const selectRider = (e) => {
     const el = e.target.closest('[data-idx]')
-    if (el) command('focus', race.riders[Number(el.dataset.idx)].id)
+    if (!el || el.disabled) return
+    const rider = race.riders[Number(el.dataset.idx)]
+    if (rider && race.canSpectate(rider.id)) command('focus', rider.id)
   }
   $('rows').onpointerdown = selectRider
   $('rows').onclick = selectRider
   $('info').onclick = (e) => {
     if (e.target.closest('button')) {
-      audio.enable()
+      unlockAudio()
       command('start')
     }
   }
   $('exitStream').onclick = () => { if (!overlay) stream(false) }
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('.camera')) $('choices').hidden = true
+    if (!e.target.closest('#audio')) unlockAudio()
   })
   document.addEventListener('keydown', (e) => {
+    if (e.key !== 'm' && e.key !== 'M') unlockAudio()
     if (overlay || dialog.open || e.repeat) return
     if (e.key === 'Escape') {
       if (broadcast()) stream(false)
@@ -568,16 +590,17 @@ function cacheMap() {
   c.lineCap = 'round'
   c.lineJoin = 'round'
   c.beginPath()
-  for (let i = 0; i <= LAP; i += 2) c.lineTo(...mapPos(i))
-  c.strokeStyle = '#10131fc2'
+  const lap = arenaLap(mapArena)
+  for (let i = 0; i <= lap; i += 2) c.lineTo(...mapPos(i))
+  c.strokeStyle = '#0B0D10e0'
   c.lineWidth = 20
   c.stroke()
-  c.strokeStyle = '#f3f5fa'
+  c.strokeStyle = '#FEFFFF'
   c.lineWidth = 9
   c.stroke()
   const [x, y] = mapPos(0)
   for (let i = 0; i < 12; i++) {
-    c.fillStyle = (i + Math.floor(i / 4)) % 2 ? '#131922' : 'white'
+    c.fillStyle = (i + Math.floor(i / 4)) % 2 ? '#0B0D10' : '#FEFFFF'
     c.fillRect(x - 12 + (i % 4) * 6, y - 28 + Math.floor(i / 4) * 6, 6, 6)
   }
 }
@@ -586,82 +609,146 @@ function minimap() {
   const c = map
   c.clearRect(0, 0, 520, 296)
   c.drawImage(mapBase, 0, 0)
-  for (const p of [...race.riders].sort((a, b) => Number(a === race.focus) - Number(b === race.focus))) {
+  const duelOther = $('game').classList.contains('duel') ? view?.lastFollow2Id : null
+  const ordered = [...race.riders].sort(
+    (a, b) => Number(a === race.focus || a.id === duelOther) - Number(b === race.focus || b.id === duelOther),
+  )
+  for (const p of ordered) {
     const focus = p === race.focus
+    const rival = !focus && p.id === duelOther
+    const [mx, my] = mapPos(p.d)
+    const r = focus ? 14 : rival ? 12 : 9
     c.beginPath()
-    c.arc(...mapPos(p.d), focus ? 14 : 9, 0, Math.PI * 2)
-    c.fillStyle = focus ? '#ffdf12' : p.color
+    c.arc(mx, my, r, 0, Math.PI * 2)
+    c.fillStyle = p.color
     c.fill()
-    c.strokeStyle = focus ? 'white' : '#161925'
-    c.lineWidth = 4
+    c.strokeStyle = focus ? '#37BD6B' : rival ? '#835FE8' : '#0B0D10'
+    c.lineWidth = focus || rival ? 5 : 3.5
     c.stroke()
+    if (focus || rival) {
+      c.beginPath()
+      c.arc(mx, my, r + 4, 0, Math.PI * 2)
+      c.strokeStyle = '#FEFFFFc8'
+      c.lineWidth = 2
+      c.stroke()
+    }
   }
 }
-function labels({ models, cam, view: mode }) {
-  const used = [],
-    shown = new Set(),
-    w = $('game').clientWidth,
-    h = $('game').clientHeight
+function projectTags(riders, models, cam, w, yMin, yMax, keyPrefix, activeFocus, mode, blockRects, used, shown) {
+  const fullH = $('game').clientHeight
+  const halfH = yMax - yMin
+  const projY = (ndcY) => yMin + (1 - ndcY) * 0.5 * halfH - 9
   const helmets = []
-  for (const p of race.riders) {
+  for (const p of riders) {
     const m = models.get(p)
     if (!m?.root.visible) continue
     const top = m.tag.clone().project(cam)
     const foot = m.root.position.clone().project(cam)
-    const height = (top.y - foot.y) * h * 0.5
-    helmets.push({ x: (top.x + 1) * 0.5 * w, y: (1 - top.y) * 0.5 * h, height, z: top.z })
+    const height = (top.y - foot.y) * halfH * 0.5
+    helmets.push({ x: (top.x + 1) * 0.5 * w, y: yMin + (1 - top.y) * 0.5 * halfH, height, z: top.z })
   }
   const board = $('standing'),
     mapBox = $('map')
-  const order = [...race.riders].sort(
+  const lap = arenaLap(race.arena),
+    loopDist = (a, b) => Math.abs(mod(a - b + lap / 2, lap) - lap / 2)
+  const ref = activeFocus || race.focus || { d: 0 }
+  const order = [...riders].sort(
     (a, b) =>
-      (b === race.focus) - (a === race.focus) ||
+      (b.id === ref.id) - (a.id === ref.id) ||
       (b.pulse > race.now) - (a.pulse > race.now) ||
-      Math.abs(a.d - race.focus.d) - Math.abs(b.d - race.focus.d),
+      loopDist(a.d, ref.d) - loopDist(b.d, ref.d),
   )
   for (const p of order) {
     const m = models.get(p)
     if (!m?.root.visible || mode === 'Finis' || race.phase === 'podium') continue
     const t = m.tag.clone().project(cam)
-    if (t.z > 1 || t.z < 0 || Math.abs(t.x) > 0.91 || Math.abs(t.y) > 0.82) continue
+    if (t.z > 1 || t.z < 0 || Math.abs(t.x) > 0.91 || Math.abs(t.y) > 0.84) continue
     const x = (t.x + 1) * 0.5 * w,
-      y = (1 - t.y) * 0.5 * h - 9,
-      focus = p === race.focus
-    if (!focus) {
+      y = projY(t.y),
+      isFocus = p.id === ref.id
+    if (y < yMin + 12 || y > yMax - 6) continue
+    const coveredByHud = blockRects.some((b) => x + 76 > b.l && x - 76 < b.r && y > b.t && y - 34 < b.b)
+    if (coveredByHud) continue
+    if (!isFocus) {
       const blocked = helmets.some(
         (a) =>
           a.z < t.z && Math.abs(a.x - x) < a.height * 0.16 + 37 && y > a.y - 4 && y < a.y + a.height * 0.81,
       )
       if (
         blocked ||
-        used.some((a) => Math.abs(a.x - x) < w * 0.075 + 38 && Math.abs(a.y - y) < h * 0.034 + 8) ||
-        used.length > 4
+        used.some((a) => Math.abs(a.x - x) < w * 0.075 + 56 && Math.abs(a.y - y) < fullH * 0.034 + 8) ||
+        used.length > (keyPrefix ? 6 : 4)
       )
         continue
       if (y < board.offsetTop + board.offsetHeight + 24 && x < board.offsetLeft + board.offsetWidth + 44)
         continue
-      if (y < mapBox.offsetTop + mapBox.offsetHeight + 23 && x > mapBox.offsetLeft - 40) continue
+      const mr = mapBox.getBoundingClientRect()
+      if (y < mr.bottom - $('game').getBoundingClientRect().top + 23 && x > mr.left - $('game').getBoundingClientRect().left - 40)
+        continue
     }
     used.push({ x, y })
-    shown.add(p)
-    let el = tags.get(p)
+    const key = keyPrefix + p.id
+    shown.add(key)
+    let el = tags.get(key)
     if (!el) {
       el = document.createElement('div')
       $('tags').append(el)
-      tags.set(p, el)
+      tags.set(key, el)
     }
-    el.className = 'tag' + (focus ? ' focus' : '') + (p.pulse > race.now ? ' pulse' : '')
-    el.style.cssText = `left:${x}px;top:${y}px;--color:${focus ? '#ffdf12' : p.color};--nos:${gifts[p.nos]?.color || 'white'}`
-    const content = `<b>${String(p.number).padStart(2, '0')}</b><span>${escape(p.name)}</span>${p.nos ? '<em>ϟ ' + (p.remain / HZ).toFixed(1) + 's' + (credit(p) ? ' +' + credit(p) : '') + '</em>' : ''}`
+    el.className = 'tag' + (isFocus ? ' focus' : '') + (p.pulse > race.now ? ' pulse' : '')
+    el.style.cssText = `left:${x}px;top:${y}px;--color:${isFocus ? '#37BD6B' : p.color};--nos:${gifts[p.nos]?.color || '#FEFFFF'}`
+    const content = `<b>${String(p.number).padStart(2, '0')}</b><span>${escape(p.name)}</span>${p.nos ? '<em>ϟ ' + (p.remain / HZ).toFixed(1) + 's' + (p.nosCorner ? ' ↓' : '') + (credit(p) ? ' +' + credit(p) : '') + '</em>' : ''}`
     if (el.last !== content) {
       el.innerHTML = content
       el.last = content
     }
   }
-  for (const [p, el] of tags)
-    if (!shown.has(p)) {
+}
+function labels({ models, cam, cam2, follow, follow2, split, view: mode }) {
+  const used = [],
+    shown = new Set(),
+    w = $('game').clientWidth,
+    h = $('game').clientHeight
+  const game = $('game'),
+    gRect = game.getBoundingClientRect()
+  const blockRects = ['banner', 'info', 'line', 'vote', 'waiting', 'hall', 'duelBar']
+    .map((id) => $(id))
+    .filter((el) => el && !el.hidden)
+    .map((el) => {
+      const r = el.getBoundingClientRect()
+      return {
+        l: r.left - gRect.left - 14,
+        r: r.right - gRect.left + 14,
+        t: r.top - gRect.top - 10,
+        b: r.bottom - gRect.top + 14,
+      }
+    })
+  $('game').classList.toggle('duel', Boolean(split))
+  $('duelBar').hidden = !split
+  if (view) view.lastFollow2Id = split && follow2 ? follow2.id : null
+  if (split && cam2) {
+    const half = h * 0.5
+    const rTop = race.riders.find((q) => q.id === follow?.id) || race.focus
+    const rBot = race.riders.find((q) => q.id === follow2?.id) || rTop
+    if (rTop) {
+      const rankTop = race.order.indexOf(rTop) + 1
+      $('duelTopDot').style.background = rTop.color
+      $('duelTop').textContent = `#${String(rTop.number).padStart(2, '0')} ${rTop.name} · P${rankTop} · ${Math.round((follow?.speed ?? rTop.speed) * 3.6)} km/j`
+    }
+    if (rBot) {
+      const rankBot = race.order.indexOf(rBot) + 1
+      $('duelBotDot').style.background = rBot.color
+      $('duelBot').textContent = `#${String(rBot.number).padStart(2, '0')} ${rBot.name} · P${rankBot} · ${Math.round((follow2?.speed ?? rBot.speed) * 3.6)} km/j`
+    }
+    projectTags(race.riders, models, cam, w, 0, half, 't:', follow, mode, blockRects, used, shown)
+    projectTags(race.riders, models, cam2, w, half, h, 'b:', follow2, mode, blockRects, used, shown)
+  } else {
+    projectTags(race.riders, models, cam, w, 0, h, '', race.focus, mode, blockRects, used, shown)
+  }
+  for (const [key, el] of tags)
+    if (!shown.has(key)) {
       el.remove()
-      tags.delete(p)
+      tags.delete(key)
     }
 }
 function panel(id, html) {
@@ -685,14 +772,15 @@ function hud() {
   $('game').classList.toggle('idle', phase === 'idle')
   $('game').classList.toggle('victory', victory)
   $('total').textContent = race.riders.length
-  $('lap').textContent = race.voteStage ? '–' : leader ? Math.max(1, Math.min(race.laps, Math.floor(leader.d / LAP) + 1)) : 1
-  $('lapTotal').textContent = race.voteStage ? '' : '/' + race.laps
+  const pendingLap = race.voteStage || (race.voting && phase === 'grid')
+  $('lap').textContent = pendingLap ? '–' : leader ? Math.max(1, Math.min(race.laps, Math.floor(leader.d / arenaLap(race.arena)) + 1)) : 1
+  $('lapTotal').textContent = pendingLap ? '' : '/' + race.laps
   $('arenaName').textContent = arenaInfo(race.arena).name
   $('timer').textContent = formatTime(race.first ?? race.time)
-  const rows = race.order
-    .map((q, n) => {
+  const rows = [
+    ...race.order.map((q, n) => {
       const gap =
-        phase === 'lights' || phase === 'grid' || phase === 'arenaVote' || phase === 'lapVote'
+        phase === 'lights' || phase === 'grid' || phase === 'lapVote'
           ? '#' + q.number
           : n === 0
             ? 'P1'
@@ -705,29 +793,49 @@ function hud() {
                     (leader.d - q.d) / Math.max(1, leader.speed) +
                     (leader.finish ? race.time - leader.finish : 0)
                   ).toFixed(2)
-      return `<button title="Ikuti ${escape(q.name)}" data-idx="${q.idx}" class="row ${q === p ? 'picked' : ''}"><b>${n + 1}</b><i style="--color:${q.color}"></i><span class="who">${escape(q.name)}</span>${q.nos ? 'ϟ' : ''}<span class="gap">${gap}</span></button>`
-    })
-    .join('')
+      const off = q.finish != null
+      return `<button ${off ? 'disabled ' : ''}title="${off ? 'Sudah finis' : 'Ikuti ' + escape(q.name)}" data-idx="${q.idx}" class="row ${q === p ? 'picked' : ''}"><b>${n + 1}</b><i style="--color:${q.color}"></i><span class="who">${escape(q.name)}</span>${q.nos ? 'ϟ' : ''}<span class="gap">${gap}</span></button>`
+    }),
+    ...race.wait.map(
+      (w) =>
+        `<div class="row pit" title="Antrean start berikutnya"><b>PIT</b><i style="--color:${w.color}"></i><span class="who">${escape(w.name)}</span><span class="gap">#${w.number}</span></div>`,
+    ),
+  ].join('')
   if (rows !== lastRows) {
-    $('rows').style.setProperty('--count', Math.max(1, race.order.length))
+    $('rows').style.setProperty('--count', Math.max(1, race.order.length + race.wait.length))
     $('rows').innerHTML = rows
     lastRows = rows
   }
   const speed = Math.round((p?.speed || 0) * 3.6)
   $('speed').textContent = speed
   Array.from($('segments').children).forEach((s, i) =>
-    s.setAttribute('stroke', i < (speed / maxSpeed) * 44 ? (i > 37 ? '#ff642b' : '#ffdf12') : '#ffffff55'),
+    s.setAttribute('stroke', i < (speed / maxSpeed) * 44 ? (i > 35 ? '#835FE8' : '#37BD6B') : '#ffffff45'),
   )
-  $('nos').textContent = p?.nos ? (p.remain / HZ).toFixed(1) + 's' : p && credit(p) ? '×' + credit(p) : ''
-  for (const [i, b] of Array.from($('bars').children).entries())
-    b.style.background = p?.nos && i < 10 * p.remain / (HZ * gifts[p.nos].seconds) ? gifts[p.nos].color : ''
-  if (!broadcast()) minimap()
+  $('nos').textContent = p?.nos ? (p.nosCorner ? 'TIKUNG ' : '') + (p.remain / HZ).toFixed(1) + 's' : p && credit(p) ? '×' + credit(p) : ''
+  for (const [i, b] of Array.from($('bars').children).entries()) {
+    const lit = p?.nos && i < 10 * p.remain / (HZ * gifts[p.nos].seconds)
+    b.style.background = lit ? gifts[p.nos].color : ''
+    b.style.opacity = lit && p.nosCorner ? '0.78' : ''
+  }
+  minimap()
+  const winHtml = race.lastWinner
+    ? `<div class="hall-row"><small>JUARA TERAKHIR</small><span class="hall-who"><i style="--color:${race.lastWinner.color}"></i><b>${escape(race.lastWinner.name)}</b><em>${formatTime(race.lastWinner.finish)}</em></span></div>`
+    : ''
+  const best = race.topRank
+  const liveLead = !best && leader ? { name: leader.name, color: leader.color, badge: 'P1 · Live' } : null
+  const topHtml = best
+    ? `<div class="hall-row"><small>TOP RANKING</small><span class="hall-who"><i style="--color:${best.color}"></i><b>${escape(best.name)}</b><em>${best.wins}× ★ · ${formatTime(best.bestTime)}</em></span></div>`
+    : liveLead
+      ? `<div class="hall-row"><small>TOP RANKING</small><span class="hall-who"><i style="--color:${liveLead.color}"></i><b>${escape(liveLead.name)}</b><em>${liveLead.badge}</em></span></div>`
+      : ''
+  panel('hall', victory || phase === 'idle' || Boolean(race.voteStage) ? '' : winHtml + topHtml)
   showVote($('vote'), race)
   if (dialog.open) updateCommentOptions()
+  const gridRemain = Math.max(0, Math.ceil(GRID_SECONDS - race.elapsed))
   panel(
     'info',
     phase === 'grid'
-      ? `Grid <b>${race.riders.length}/16</b> · mulai dalam <b>${Math.max(0, Math.ceil(GRID_SECONDS - race.elapsed))} dtk</b> <button>Mulai sekarang</button>`
+      ? `Grid <b>${race.riders.length}/16</b> · ${race.voting ? 'vote' : 'mulai'} dalam <b>${gridRemain} dtk</b> <button>${race.voting ? 'Lanjut vote' : 'Mulai sekarang'}</button>`
       : phase === 'idle'
         ? 'Ketik <b>!akubang</b> untuk ikut balapan'
         : race.replay
@@ -737,7 +845,7 @@ function hud() {
   panel(
     'banner',
     phase === 'grid'
-      ? `<strong>START DALAM</strong> <b>${Math.max(0, Math.ceil(GRID_SECONDS - race.elapsed))}</b>`
+      ? `<strong>${race.voting ? 'PENDAFTARAN' : 'START DALAM'}</strong> <b>${gridRemain}</b>`
       : phase === 'lights'
         ? `<strong>${race.countdown > 0 ? race.countdown : 'GO!'}</strong>`
       : phase === 'race' && race.elapsed < 0.8 && race.time < 1
@@ -767,6 +875,7 @@ function hud() {
       : '',
   )
   if ($('fps')) $('fps').textContent = fps + ' FPS · ' + $('view').width + ' × ' + $('view').height + ' piksel'
+  if (audioIcon !== audio.active) syncAudio()
   audio.update(p, race, paused)
 }
 function tick(ms) {
@@ -797,14 +906,17 @@ function tick(ms) {
   requestAnimationFrame(tick)
 }
 async function main() {
-  await Promise.all(
-    [
-      'italic 900 48px Barlow',
-      'italic 900 48px "Barlow Condensed"',
-      'italic 800 24px Barlow',
-      '700 16px Barlow',
-    ].map((f) => document.fonts.load(f)),
-  )
+  await Promise.race([
+    Promise.all(
+      [
+        'italic 900 48px Barlow',
+        'italic 900 48px "Barlow Condensed"',
+        'italic 800 24px Barlow',
+        '700 16px Barlow',
+      ].map((f) => document.fonts.load(f)),
+    ).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ])
   view = await createView($('view'))
   session(!shared)
   if (!shared) {
@@ -827,6 +939,7 @@ async function main() {
     frames = 0
   })
   requestAnimationFrame(tick)
+  void unlockAudio()
 }
 main().catch((err) => {
   console.error(err)

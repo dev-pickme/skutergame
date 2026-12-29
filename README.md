@@ -2,27 +2,23 @@
 
 [Integrasi Blender melalui MCP untuk dekorasi arena](blender/README.md)
 
-Game balap skuter listrik 3D berbahasa Indonesia untuk PC. Penonton bergabung dengan mengetik `!akubang`. Batas normal 80 km/jam. Setiap Gift menambah satu aktivasi NOS sesuai tingkatnya. Semua interaksi di antarmuka lokal adalah simulasi tanpa pembayaran.
+Game balap skuter listrik 3D berbahasa Indonesia untuk PC di **Sirkuit Pelabuhan**. Penonton bergabung dengan mengetik `!akubang`. Batas normal **100 km/jam** di lintasan lurus dengan suspensi skuter aktif, kemudi stang di tikungan ringan/lurusan, kemiringan badan MotoGP proporsional dengan kecepatan & gaya tikungan, NOS otomatis jeda saat tikungan lalu aktif lagi di lurusan dengan gerakan *standing* singkat di awal Gift, serta ragdoll karakter saat benturan. Semua interaksi di antarmuka lokal adalah simulasi tanpa pembayaran.
 
-![Balapan di Sirkuit Dermaga di Skuterran](docs/pratinjau.jpg)
+![Balapan di Sirkuit Pelabuhan di Skuterran](docs/pratinjau.jpg)
 
-*Tampilan Admin mode demo di **Sirkuit Dermaga (Arena A)**: logo **Skuterran**, penghitung **LAP**, panel **KLASEMEN** (menampilkan seluruh peserta aktif hingga 16 pembalap beserta tombol **Semua pembalap**), peta lintasan mini, pemilih kamera (**Otomatis** / **Kejar** / **Duel** / **Udara**), tombol **Simulasi komentar** & **Kirim Gift**, serta speedometer batas normal `80 km/jam` dan bar **NOS**.*
+*Tampilan Admin mode demo di **Sirkuit Pelabuhan**: logo **skuterran.**, penghitung **LAP**, panel **KLASEMEN** (menampilkan seluruh peserta aktif hingga 16 pembalap beserta tombol **Semua pembalap**), peta lintasan mini, pemilih kamera (**Otomatis** / **Kejar** / **Duel** / **Udara**), tombol **Simulasi komentar** & **Kirim Gift**, serta speedometer batas normal `100 km/jam` dan bar **NOS**.*
 
 ## Cuplikan layar
 
-| Arena B · Neon City | Podium hasil balapan |
+| Sirkuit Pelabuhan | Podium hasil balapan |
 |---|---|
-| ![Balapan malam di Neon City](docs/neon-city.jpg) | ![Podium hasil balapan tiga besar](docs/podium.jpg) |
-| **Neon City (Arena B):** balapan malam di antara gedung pencakar langit berhias lampu neon, pantulan aspal basah (SSR), gerbang `NEON CITY`, dan pembalap yang miring saat menikung. | **Podium (`HASIL BALAPAN`):** selebrasi tiga pembalap teratas beserta catatan waktu pemenang, selisih waktu peringkat 2–3 (atau `DNF`), dan hitung mundur `8 detik` menuju ronde berikutnya. |
+| ![Balapan di Sirkuit Pelabuhan](docs/pratinjau.jpg) | ![Podium hasil balapan tiga besar](docs/podium.jpg) |
+| **Sirkuit Pelabuhan (`550 m`):** lintasan senja tepi pelabuhan dengan aspal matte bertekstur, derek kontainer, jembatan gantung pelabuhan, serta pembalap yang memiringkan badan saat menikung. | **Podium (`HASIL BALAPAN`):** selebrasi tiga pembalap teratas beserta catatan waktu pemenang, selisih waktu peringkat 2–3 (atau `DNF`), dan hitung mundur `8 detik` menuju ronde berikutnya. |
 
-| Vote Arena (10 detik) | Vote Jumlah LAP (10 detik) |
+| Vote Jumlah LAP (10 detik) | Overlay vertikal 9:16 (`/overlay`) |
 |---|---|
-| ![Voting pilihan arena Sirkuit Dermaga atau Neon City](docs/vote-arena.jpg) | ![Voting pilihan jumlah 3, 5, atau 10 lap](docs/vote-lap.jpg) |
-| **Pilih Arena:** peserta memilih `A` (**Sirkuit Dermaga**) atau `B` (**Neon City**) dengan pratinjau bentuk lintasan dan perolehan suara langsung. | **Pilih Jumlah LAP:** peserta memilih `3 LAP` (`1,65 km`), `5 LAP` (`2,75 km`), atau `10 LAP` (`5,5 km`) pada lintasan `550 meter` per putaran. |
-
-| Overlay vertikal 9:16 (`/overlay`) | Detail tampilan siaran |
-|---|---|
-| <img src="docs/overlay.jpg" alt="Overlay vertikal 9:16 Skuterran di Neon City dengan NOS aktif dan antrean pit" width="270"> | Cocok sebagai Browser Source OBS `1080 × 1920` tanpa tombol kontrol admin, peta mini, atau toast.<br><br>• **Klasemen ringkas:** menampilkan peserta aktif dan ikon petir `ϟ` saat NOS berjalan.<br>• **Antrean pit (`PIT #1`):** penonton yang mengetik `!akubang` saat balapan berlangsung langsung masuk antrean **Start berikutnya**.<br>• **Indikator NOS:** tag pembalap (`ϟ` + sisa detik), lonjakan kecepatan di atas `80 km/jam`, dan segmen bar NOS berwarna sesuai tingkat Gift (misalnya ungu untuk **Galaxy**).<br>• **Ajakan komentar:** pengingat `Ketik !akubang untuk ikut balapan` di bagian bawah layar. |
+| ![Voting pilihan jumlah 3, 5, atau 10 lap](docs/vote-lap.jpg) | <img src="docs/overlay.jpg" alt="Overlay vertikal 9:16 Skuterran dengan NOS aktif dan antrean pit" width="270"> |
+| **Pilih Jumlah LAP:** peserta memilih `3 LAP` (`1,65 km`), `5 LAP` (`2,75 km`), atau `10 LAP` (`5,5 km`) pada lintasan `550 meter` per putaran. | Cocok sebagai Browser Source OBS `1080 × 1920` tanpa tombol kontrol admin, peta mini, atau toast. Menampilkan klasemen ringkas, indikator NOS (lonjakan kecepatan di atas `100 km/jam` yang otomatis jeda di tikungan), antrean pit, dan ajakan `!akubang`. |
 
 | Pengaturan grafis | Monitor sesi & relai OBS |
 |---|---|
@@ -58,23 +54,22 @@ npm.cmd start
 
 | Gift | Batas kecepatan | Durasi per unit |
 |---|---:|---:|
-| Tanpa Gift | 80 km/jam | — |
-| Rose | 90 km/jam | 5 detik |
-| Heart Me | 100 km/jam | 8 detik |
-| Galaxy | 115 km/jam | 12 detik |
-| Lion | 130 km/jam | 18 detik |
+| Tanpa Gift | 100 km/jam | — |
+| Rose | 112 km/jam | 5 detik |
+| Heart Me | 125 km/jam | 8 detik |
+| Galaxy | 140 km/jam | 12 detik |
+| Lion | 155 km/jam | 18 detik |
 
 Aktivasi berjalan berurutan sesuai antrean. Kecepatan aktual dipengaruhi akselerasi, tikungan dan lalu lintas. Admin dan overlay menghaluskan gerakan dengan interpolasi posisi. Waktu finis tetap dihitung oleh simulasi server pada 60 langkah per detik.
 
 ## Coba satu ronde
 
-1. Pilih **Simulasi komentar** atau tekan **J**. Isi nama penonton, pilih `!akubang`, lalu klik **Kirim komentar**. Gunakan nama yang sama untuk voting arena dan lap. Komentar biasa tidak mendaftarkan pemain. Simulasi hanya memengaruhi sesi game dan tidak dikirim ke TikTok.
-2. Setelah peserta pertama masuk, vote **Arena** berlangsung 10 detik. Tulis `A` untuk Sirkuit Dermaga atau `B` untuk Neon City.
-3. Vote **LAP** berlangsung 10 detik berikutnya. Tulis `3`, `5`, atau `10`. Jika sebuah tahap tidak mendapat suara, game memilih opsi secara acak.
-4. Tambahkan nama lain atau pilih **Mulai sekarang** setelah grid terbuka. Jika hanya ada satu peserta, game menghadirkan tiga lawan CPU.
-5. Pilih **Kirim Gift** dan tentukan pengirim. Coba Rose lalu Galaxy. Setelah Rose habis, Galaxy aktif selama 12 detik. Jika pengirim baru belum ikut, masukkan nama yang sama saat berkomentar.
-6. Klik nama di klasemen untuk mengikuti pembalap lain. Gunakan **Semua pembalap** untuk membuka **Daftar pembalap** (nomor start, kecepatan/waktu finis, dan antrean pit **Start berikutnya**).
-7. Kirim `!akubang` dari penonton lain ketika balapan sudah berjalan. Namanya masuk antrean pit. Setelah podium selesai, peserta yang menunggu masuk sesuai urutan.
+1. Pilih **Simulasi komentar** atau tekan **J**. Isi nama penonton, pilih `!akubang`, lalu klik **Kirim komentar**. Setelah peserta pertama masuk, tahap pendaftaran grid dibuka selama **60 detik** (maksimal 16 peserta) agar seluruh pemain bisa bergabung lebih dulu. Komentar biasa tidak mendaftarkan pemain. Simulasi hanya memengaruhi sesi game dan tidak dikirim ke TikTok.
+2. Tambahkan pemain lain selama 60 detik tersebut, atau klik **Lanjut vote** untuk langsung masuk ke tahap voting.
+3. Vote **LAP** berlangsung 10 detik. Tulis `3`, `5`, atau `10`. Jika tidak mendapat suara, game memilih opsi secara acak. Setelah voting selesai, lampu start menyala (jika hanya ada satu peserta, game menghadirkan tiga lawan CPU).
+4. Pilih **Kirim Gift** dan tentukan pengirim. Coba Rose lalu Galaxy. Setelah Rose habis, Galaxy aktif selama 12 detik. Jika pengirim baru belum ikut, masukkan nama yang sama saat berkomentar.
+5. Klik nama di klasemen untuk mengikuti pembalap lain. Gunakan **Semua pembalap** untuk membuka **Daftar pembalap** (nomor start, kecepatan/waktu finis, dan antrean pit **Start berikutnya**).
+6. Kirim `!akubang` dari penonton lain ketika pendaftaran sudah ditutup (saat voting atau balapan berlangsung). Namanya masuk antrean pit. Setelah podium selesai, peserta yang menunggu masuk ke grid untuk ronde berikutnya.
 
 | Tombol | Fungsi |
 |---|---|
@@ -85,9 +80,9 @@ Aktivasi berjalan berurutan sesuai antrean. Kecepatan aktual dipengaruhi akseler
 | F | Layar penuh |
 | Esc | Keluar dari mode siaran, menutup dialog, atau melanjutkan balapan yang dijeda |
 
-**Pengaturan** menyediakan mode grafik Auto, Tinggi, dan Hemat. Auto menyesuaikan resolusi internal mengikuti kecepatan render. Hemat mengurangi resolusi dan mematikan pantulan SSR. Suara awalnya nonaktif agar mematuhi aturan autoplay browser. Pilih ikon speaker atau tekan M untuk menyalakannya. Setelah suara diaktifkan, `RACE.mp3` mulai saat fase Race, beep berbunyi pada 3, 2, 1, dan GO, lalu suara NOS berbentuk sweep elektronik diputar setiap Gift mengaktifkan NOS.
+**Pengaturan** menyediakan mode grafik Auto, Tinggi, dan Hemat. Auto menyesuaikan resolusi internal mengikuti kecepatan render. Hemat mengurangi resolusi dan mematikan pantulan SSR. Suara dan musik balapan aktif otomatis (melalui Web Audio agar browser/download manager tidak memicu unduhan otomatis file `.mp3`); jika browser menahan autoplay awal, musik langsung aktif pada interaksi pertama atau klik ikon speaker / tekan **M**. Saat fase Race berjalan, musik diputar otomatis, beep berbunyi pada 3, 2, 1, dan GO, lalu suara NOS berbentuk sweep elektronik diputar setiap Gift mengaktifkan NOS. Kamera **Otomatis** berpindah ke duel salip-menyalip, menyorot penerima Gift hingga Gift selesai lalu kembali ke mode **Otomatis**, serta otomatis berpindah ke pembalap yang masih berlomba apabila pemain terfokus sudah finis (pemain yang sudah finis tidak dapat di-spectate).
 
-Vote Arena dan Vote LAP masing-masing berlangsung 10 detik. Setelah itu countdown grid berlangsung 30 detik. Tombol **Mulai sekarang** tetap tersedia sebagai override operator. Jika tidak ada suara pada tahap vote, opsi dipilih secara acak. Setelah grid dikunci, countdown akhir berbunyi 3, 2, 1, lalu GO.
+Pendaftaran pemain di grid dibuka lebih dulu selama 60 detik (tombol **Lanjut vote** tersedia sebagai override operator). Setelah itu Vote LAP berlangsung 10 detik. Jika tidak ada suara pada tahap vote, opsi dipilih secara acak. Setelah vote selesai, countdown akhir berbunyi 3, 2, 1, lalu GO.
 
 ## Siaran dan relai lokal
 

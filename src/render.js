@@ -5,7 +5,7 @@ import { V, mesh, box, std, basic, paint } from './geometry.js'
 import { harbor } from './harbor.js'
 import { createRider } from './rider.js'
 import { defaults } from './session.js'
-import { clamp, track, LAP, mod, setArena, arenaIds } from './track.js'
+import { clamp, track, arenaLap, mod, setArena, arenaIds } from './track.js'
 import { gifts } from './race.js'
 
 const sunDir = V(-0.36, 0.13, -0.94).normalize()
@@ -19,13 +19,13 @@ function sky(scene, env) {
   scene.environmentRotation.y = -2.56
   const dome = mesh(
     scene,
-    new T.SphereGeometry(510, 40, 20),
+    new T.SphereGeometry(860, 40, 20),
     new T.ShaderMaterial({
-      uniforms: { pano: { value: env }, sun: { value: sunDir }, cityNight: { value: false } },
+      uniforms: { pano: { value: env }, sun: { value: sunDir } },
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `uniform sampler2D pano;uniform vec3 sun;uniform bool cityNight;varying vec3 v;
+      fragmentShader: `uniform sampler2D pano;uniform vec3 sun;varying vec3 v;
     void main(){
       vec3 d=normalize(v);
       float dawn=1.-smoothstep(-.05,.45,d.y);
@@ -35,7 +35,6 @@ function sky(scene, env) {
       vec3 sky=texture2D(pano,uv).rgb;
       sky*=mix(vec3(.36,.51,.74),vec3(.72,.4,.24),dawn)*.8;
       sky+=vec3(1.,.43,.14)*(.48*exp(-a*4.)+1.9*exp(-a*18.)+11.*(1.-smoothstep(.019,.021,a)));
-      if(cityNight) sky=mix(vec3(.012,.017,.08),vec3(.29,.09,.33),dawn)+sky*vec3(.018,.035,.14);
       gl_FragColor=vec4(sky,1.);
     }`,
     }),
@@ -57,34 +56,31 @@ vec3 world(vec2 uv,float depth){
   vec4 w=invVP*vec4(vec3(uv,depth)*2.-1.,1.);
   return w.xyz/w.w;
 }
+vec3 fxaa(vec2 uv){
+  vec2 e=pixel*.75;
+  vec3 c=texture2D(frame,uv).rgb;
+  vec3 nw=texture2D(frame,uv+vec2(-e.x,-e.y)).rgb;
+  vec3 ne=texture2D(frame,uv+vec2(e.x,-e.y)).rgb;
+  vec3 sw=texture2D(frame,uv+vec2(-e.x,e.y)).rgb;
+  vec3 se=texture2D(frame,uv+vec2(e.x,e.y)).rgb;
+  vec3 lum=vec3(.299,.587,.114);
+  float lc=dot(c,lum),l0=dot(nw,lum),l1=dot(ne,lum),l2=dot(sw,lum),l3=dot(se,lum);
+  float mn=min(lc,min(min(l0,l1),min(l2,l3)));
+  float mx=max(lc,max(max(l0,l1),max(l2,l3)));
+  if(mx-mn<max(.035,mx*.12))return c;
+  vec2 dir=vec2(-((l0+l1)-(l2+l3)),(l0+l2)-(l1+l3));
+  float rs=1./(min(abs(dir.x),abs(dir.y))+max((l0+l1+l2+l3)*.03125,.0078125));
+  dir=clamp(dir*rs,vec2(-3.5),vec2(3.5))*pixel;
+  vec3 a=.5*(texture2D(frame,uv+dir*(1./3.-.5)).rgb+texture2D(frame,uv+dir*(2./3.-.5)).rgb);
+  vec3 b=.5*a+.25*(texture2D(frame,uv-dir*.5).rgb+texture2D(frame,uv+dir*.5).rgb);
+  float lb=dot(b,lum);
+  return(lb<mn||lb>mx)?a:b;
+}
 void main(){
-  vec4 base=texture2D(frame,uv0);
-  vec3 col=base.rgb;
+  vec3 col=fxaa(uv0);
   float z=texture2D(depthTex,uv0).r;
   vec3 p=world(uv0,z);
   float grain=rand(gl_FragCoord.xy);
-  // Reproject actual wet-road pixels. Unresolved rays retain the HDR environment.
-  if(high && base.a<.96 && abs(p.y)<.05){
-    vec3 ray=reflect(normalize(p-eye),vec3(0.,1.,0.));
-    float rough=base.a;
-    ray.xz+=(vec2(grain,rand(gl_FragCoord.yx))-.5)*.026*rough;
-    float t=.045+grain*.075, prev=0.;
-    for(int j=0;j<17;j++){
-      t=t*1.31+.07;
-      vec4 screen=vp*vec4(p+ray*t,1.);
-      vec2 st=screen.xy/screen.w*.5+.5;
-      if(any(greaterThan(abs(st-.5),vec2(.499))))break;
-      float gap=screen.z/screen.w*.5+.5-texture2D(depthTex,st).r;
-      if(gap>0.){
-        if(gap<.2*(t-prev+.55)/(screen.w*screen.w)){
-          vec3 hit=texture2D(frame,st).rgb;
-          col=mix(col,min(hit,vec3(3.)),(.64-.56*rough)*smoothstep(0.,.065,min(st.x,1.-st.x)));
-        }
-        break;
-      }
-      prev=t;
-    }
-  }
   if(motion>.01&&z<.9999){
     vec4 old=oldVP*vec4(p,1.);
     vec2 vel=clamp((old.xy/old.w*.5+.5-uv0)*motion,vec2(-.019),vec2(.019));
@@ -109,7 +105,7 @@ void main(){
   col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.1*saturation);
   gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
-  gl_FragColor.rgb+=(grain-.5)*.012;
+  gl_FragColor.rgb+=(grain-.5)*.0065;
 }`
 function fx(renderer) {
   const target = new T.WebGLRenderTarget(1, 1, {
@@ -119,6 +115,9 @@ function fx(renderer) {
   })
   const post = new T.Scene(),
     ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const oldVP = [new T.Matrix4(), new T.Matrix4()]
+  const cssSize = new T.Vector2(),
+    bufSize = new T.Vector2()
   const u = {
     frame: { value: target.texture },
     depthTex: { value: target.depthTexture },
@@ -141,27 +140,50 @@ function fx(renderer) {
       fragmentShader: postFX,
     }),
   )
-  return (scene, cam, high, motion, graphics) => {
+  return (scene, cam, high, motion, graphics, splitRect = null) => {
     u.brightness.value = graphics.brightness / 100
     u.saturation.value = graphics.saturation / 100
-    const { width: w, height: h } = renderer.domElement
-    target.setSize(w, h)
-    u.pixel.value.set(1 / w, 1 / h)
+    renderer.getSize(cssSize)
+    renderer.getDrawingBufferSize(bufSize)
+    const cssW = Math.max(1, cssSize.x),
+      cssH = Math.max(1, cssSize.y)
+    const bufW = Math.max(1, bufSize.x),
+      bufH = Math.max(1, bufSize.y)
+    const slot = splitRect ? splitRect.slot : 0
+    const vpY = splitRect ? splitRect.vpY : 0,
+      vpH = splitRect ? splitRect.vpH : cssH
+    const rtH = splitRect ? splitRect.rtH : bufH
+    target.setSize(bufW, Math.max(1, rtH))
+    u.pixel.value.set(1 / bufW, 1 / Math.max(1, rtH))
     u.high.value = high
-    u.oldVP.value.copy(u.vp.value)
+    u.oldVP.value.copy(oldVP[slot])
     u.motion.value = motion
     u.vp.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+    oldVP[slot].copy(u.vp.value)
     u.invVP.value.copy(u.vp.value).invert()
     u.eye.value.copy(cam.position)
+    renderer.setScissorTest(false)
+    renderer.setViewport(0, 0, cssW, cssH)
     renderer.setRenderTarget(target)
     renderer.render(scene, cam)
     renderer.setRenderTarget(null)
+    if (splitRect) {
+      renderer.setViewport(0, vpY, cssW, vpH)
+      renderer.setScissor(0, vpY, cssW, vpH)
+      renderer.setScissorTest(true)
+    } else {
+      renderer.setViewport(0, 0, cssW, cssH)
+    }
     renderer.render(post, ortho)
+    if (splitRect) {
+      renderer.setScissorTest(false)
+      renderer.setViewport(0, 0, cssW, cssH)
+    }
   }
 }
 function spray(scene) {
   const geo = new T.BufferGeometry(),
-    n = 16 * 84
+    n = 16 * 98
   const pos = new T.BufferAttribute(new Float32Array(n * 3), 3)
   const col = new T.BufferAttribute(new Float32Array(n * 3), 3)
   geo.setAttribute('position', pos)
@@ -190,30 +212,113 @@ function spray(scene) {
     let c = 0
     for (const p of riders) {
       if (p.speed < 2) continue
-      const amount = p.nos ? 84 : Math.ceil(16 + Math.abs(p.side) * 5)
-      const hue = new T.Color(p.nos ? gifts[p.nos].color : 0xa4bcd5)
+      const nosOn = Boolean(p.nos)
+      const nosPow = p.nosCorner ? 0.65 : 1
+      const amount = nosOn ? (p.nosCorner ? 52 : 84) : Math.ceil(16 + Math.abs(p.side) * 5)
+      const hue = new T.Color(nosOn ? gifts[p.nos].color : 0xa4bcd5)
       for (let i = 0; i < amount; i++) {
         const u = (now * 2.8 + i * 0.61803) % 1,
           v = Math.sin(i * 52.2)
-        const t = track(p.d - 1.4 - p.speed * u * (p.nos ? 0.22 : 0.102), p.side + v * (0.08 + u * 0.41))
+        const t = track(p.d - 1.4 - p.speed * u * (nosOn ? 0.22 * nosPow : 0.102), p.side + v * (0.08 + u * 0.41))
         pos.setXYZ(
           c,
           t.x,
-          0.046 + (p.nos ? 0.54 : 0.32) * 4 * u * (1 - u) * (0.64 + 0.34 * Math.cos(i * 17)),
+          0.046 + (nosOn ? 0.54 * nosPow : 0.32) * 4 * u * (1 - u) * (0.64 + 0.34 * Math.cos(i * 17)),
           t.z,
         )
-        const bright = (1 - u) * (p.nos ? 3 : 0.87)
+        const bright = (1 - u) * (nosOn ? 3 * nosPow : 0.87)
         col.setXYZ(c++, hue.r * bright, hue.g * bright, hue.b * bright)
+      }
+      if (p.rub > 0.08) {
+        const dir = p.rubDir || 1
+        for (let i = 0; i < 14; i++) {
+          const u = (now * 4.9 + i * 0.417) % 1
+          const t = track(p.d - 0.68 - u * 0.72, p.side + dir * (0.24 + u * 0.36 * (0.5 + Math.sin(i * 9) * 0.5)))
+          pos.setXYZ(c, t.x, 0.18 + Math.sin(u * Math.PI) * (0.28 + 0.14 * Math.cos(i * 13)), t.z)
+          const flare = (1 - u) * 3.4 * p.rub
+          col.setXYZ(c++, flare, 0.62 * flare, 0.14 * flare)
+        }
       }
     }
     geo.setDrawRange(0, c)
     pos.needsUpdate = col.needsUpdate = true
   }
 }
+function skidTracks(scene) {
+  const MAX = 1400
+  const geo = new T.BufferGeometry()
+  const pos = new Float32Array(MAX * 6 * 3)
+  const attr = new T.BufferAttribute(pos, 3)
+  geo.setAttribute('position', attr)
+  const strip = new T.Mesh(
+    geo,
+    basic(0x0b0e14, {
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+      side: T.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    }),
+  )
+  strip.frustumCulled = false
+  scene.add(strip)
+  let slot = 0,
+    prevRaceTime = 0
+  const prev = new Map()
+  const reset = () => {
+    pos.fill(0)
+    prev.clear()
+    attr.needsUpdate = true
+  }
+  return (riders, raceTime, paused) => {
+    if (raceTime < prevRaceTime) reset()
+    prevRaceTime = raceTime
+    if (paused) return
+    let dirty = false
+    const seen = new Set()
+    for (const p of riders) {
+      seen.add(p.id)
+      const braking = p.acc < -0.55 && p.speed > 2.5
+      if (!braking) {
+        prev.delete(p.id)
+        continue
+      }
+      const pt = track(p.d - 1.356, p.side)
+      const last = prev.get(p.id)
+      if (last) {
+        const dx = pt.x - last.x,
+          dz = pt.z - last.z
+        const len = Math.hypot(dx, dz)
+        if (len > 0.05 && len < 4) {
+          const nx = (-dz / len) * 0.045,
+            nz = (dx / len) * 0.045
+          const base = slot * 18
+          pos.set(
+            [
+              last.x - nx, 0.015, last.z - nz,
+              last.x + nx, 0.015, last.z + nz,
+              pt.x - nx, 0.015, pt.z - nz,
+              pt.x - nx, 0.015, pt.z - nz,
+              last.x + nx, 0.015, last.z + nz,
+              pt.x + nx, 0.015, pt.z + nz,
+            ],
+            base,
+          )
+          slot = (slot + 1) % MAX
+          dirty = true
+        }
+      }
+      prev.set(p.id, { x: pt.x, z: pt.z })
+    }
+    for (const id of prev.keys()) if (!seen.has(id)) prev.delete(id)
+    if (dirty) attr.needsUpdate = true
+  }
+}
 function awards(scene) {
   const stage = new T.Group(),
     positions = []
-  const center = track(49)
+  const center = track(Math.round(arenaLap('A') * 0.09))
   stage.position.set(center.x, 0, center.z)
   stage.rotation.y = center.yaw
   scene.add(stage)
@@ -256,7 +361,8 @@ export async function createView(canvas) {
     antialias: false,
   })
   const scene = new T.Scene(),
-    cam = new T.PerspectiveCamera(48, 1, 0.095, 590)
+    cam = new T.PerspectiveCamera(48, 1, 0.095, 950),
+    cam2 = new T.PerspectiveCamera(48, 1, 0.095, 950)
   const manager = new T.LoadingManager()
   const bundle = document.getElementById('assets')
   if (bundle) {
@@ -282,15 +388,16 @@ export async function createView(canvas) {
   asphalt[0].colorSpace = T.SRGBColorSpace
   const dome = sky(scene, env)
   scene.fog = new T.FogExp2(0xe7ab8d, 0.0053)
-  const sun = new T.DirectionalLight(0xffdbac, 3.45)
+  const sun = new T.DirectionalLight(0xffdbac, 3.05)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1536, 1536)
-  Object.assign(sun.shadow.camera, { left: -18, right: 18, bottom: -18, top: 18, near: 0.1, far: 103 })
-  sun.shadow.normalBias = 0.025
-  sun.shadow.bias = -0.00025
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -12, right: 12, bottom: -12, top: 12, near: 0.5, far: 85 })
+  sun.shadow.normalBias = 0.018
+  sun.shadow.bias = -0.00018
+  sun.shadow.radius = 3.8
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFSoftShadowMap
-  const fill = new T.HemisphereLight(0xe6f0ff, 0x776e78, 1.03)
+  renderer.shadowMap.type = T.PCFShadowMap
+  const fill = new T.HemisphereLight(0xe6f0ff, 0x776e78, 1.24)
   scene.add(sun, sun.target, fill)
   const arenaScenes = new Map()
   const decorations = typeof __ARENA_MODELS__ === 'undefined' ? [] : __ARENA_MODELS__
@@ -310,12 +417,16 @@ export async function createView(canvas) {
   setArena('A')
   let activeArena = 'A'
   const composite = fx(renderer),
-    particles = spray(scene)
+    particles = spray(scene),
+    skids = skidTracks(scene)
   const models = new Map(),
     podium = awards(scene)
   const look = V(),
     desired = V(),
-    target = V()
+    target = V(),
+    look2 = V(),
+    desired2 = V(),
+    target2 = V()
   let lastCamera = '',
     swing = 1,
     mode = 'Kejar',
@@ -330,12 +441,14 @@ export async function createView(canvas) {
     const w = canvas.clientWidth || 1,
       h = canvas.clientHeight || 1
     cam.aspect = w / h
+    cam2.aspect = w / Math.max(1, h * 0.5)
     const factor = quality === 'Hemat' ? 0.72 : quality === 'Tinggi' ? 1 : resolution
     renderer.setPixelRatio(
-      Math.min(devicePixelRatio, quality === 'Tinggi' ? 1.65 : 1.3, Math.sqrt(2200000 / (w * h))) * factor * graphics.scale / 100,
+      Math.min(devicePixelRatio, quality === 'Tinggi' ? 1.85 : 1.45, Math.sqrt(2600000 / (w * h))) * factor * graphics.scale / 100,
     )
     renderer.setSize(w, h, false)
     cam.updateProjectionMatrix()
+    cam2.updateProjectionMatrix()
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
@@ -343,20 +456,13 @@ export async function createView(canvas) {
     const selectedArena = race.arena || 'A'
     if (selectedArena !== activeArena) {
       activeArena = setArena(selectedArena)
-      const night = activeArena === 'B'
-      dome.material.uniforms.cityNight.value = night
-      scene.fog.color.set(night ? 0x463469 : 0xe7ab8d)
-      scene.fog.density = night ? .007 : .0053
-      scene.environmentIntensity = night ? .15 : .27
-      sun.color.set(night ? 0x89aeff : 0xffdbac)
-      sun.intensity = night ? 1.65 : 3.45
-      fill.color.set(night ? 0x9bcaff : 0xe6f0ff)
-      fill.groundColor.set(night ? 0xc075ac : 0x776e78)
       for (const [id, data] of arenaScenes) data.root.visible = id === activeArena
-      const start = track(49)
+      const start = track(Math.round(arenaLap(activeArena) * 0.09))
       podium.stage.position.set(start.x, 0, start.z)
       podium.stage.rotation.y = start.yaw
     }
+    const lap = arenaLap(activeArena)
+    const podD = Math.round(lap * 0.09)
     const arenaScene = arenaScenes.get(activeArena)
     const replay = race.replay,
       focus = race.focus,
@@ -366,7 +472,12 @@ export async function createView(canvas) {
       race.riders.map((p) =>
         p.finish == null ? p : { ...p, d: p.d + Math.min(38, (race.time - p.finish) * p.speed), nos: null },
       )
-    const visible = poses.filter((p) => !focus || Math.abs(p.d - focus.d) < 70 || p.d > race.endDistance - 24 || replay)
+    const leader = poses.find((p) => p.id === race.order[0]?.id)
+    const active = poses.find((p) => p.id === focus?.id) || { d: 1, side: 0, lean: 0, speed: 0 }
+    let follow = active
+    if (focus?.finish != null && race.phase === 'race')
+      follow = poses.find((p) => p.id === race.order.find((q) => q.finish == null)?.id) || active
+    const loopDist = (a, b) => mod(a - b + lap / 2, lap) - lap / 2
     const pit = race.wait.filter((p) => !race.riders.includes(p)).slice(0, 4)
     const required = new Set([...race.riders, ...pit])
     for (const [p, model] of models) {
@@ -377,11 +488,6 @@ export async function createView(canvas) {
       }
     }
     for (const u of required) if (!models.has(u)) models.set(u, createRider(scene, u, scooter.scene, racer.scene))
-    const leader = poses.find((p) => p.id === race.order[0]?.id)
-    const active = poses.find((p) => p.id === focus?.id) || { d: 1, side: 0, lean: 0, speed: 0 }
-    let follow = active
-    if (focus?.finish != null && race.phase === 'race')
-      follow = poses.find((p) => p.id === race.order.find((q) => q.finish == null)?.id) || active
     const tight =
       race.phase === 'race' &&
       race.riders.find(
@@ -397,7 +503,7 @@ export async function createView(canvas) {
     }
     let view = mode
     if ((now < duelEnd && auto && race.phase === 'race') || mode === 'Duel') view = 'Duel'
-    if (race.phase === 'idle' || race.phase === 'grid' || race.phase === 'lights' || race.phase === 'arenaVote' || race.phase === 'lapVote') view = 'Grid'
+    if (race.phase === 'idle' || race.phase === 'grid' || race.phase === 'lights' || race.phase === 'lapVote') view = 'Grid'
     if (replay || (auto && leader && leader.d > race.endDistance - 6 && leader.d < race.endDistance + 8 && race.phase === 'race')) {
       view = 'Finis'
       follow = leader
@@ -405,31 +511,56 @@ export async function createView(canvas) {
     podium.stage.visible = race.phase === 'podium' && !replay
     if (podium.stage.visible) {
       view = 'Podium'
-      follow = { side: 0, d: 49 }
+      follow = { side: 0, d: podD }
     }
-    const portrait = cam.aspect < 0.85
+    const split =
+      (document.body.classList.contains('broadcast') || document.body.classList.contains('overlay')) &&
+      view === 'Duel' &&
+      poses.length >= 1
+    const follow2 = split
+      ? race.order
+          .filter((q) => q.id !== follow.id && q.finish == null)
+          .sort((a, b) => Math.abs(loopDist(a.d, follow.d)) - Math.abs(loopDist(b.d, follow.d)))
+          .map((q) => poses.find((p) => p.id === q.id))
+          .find(Boolean) ||
+        poses.find((p) => p.id !== follow.id) ||
+        follow
+      : null
+    const visible = poses.filter(
+      (p) =>
+        !follow ||
+        Math.abs(loopDist(p.d, follow.d)) < 95 ||
+        (follow2 && Math.abs(loopDist(p.d, follow2.d)) < 95) ||
+        p.d > race.endDistance - 24 ||
+        replay,
+    )
+    const cssW = canvas.clientWidth || 1,
+      cssH = canvas.clientHeight || 1
+    const activeAspect = split ? cssW / Math.max(1, cssH * 0.5) : cssW / cssH
+    if (Math.abs(cam.aspect - activeAspect) > 1e-4) cam.aspect = activeAspect
+    const portrait = activeAspect < 0.85
     const t = track(follow.d - 0.763, follow.side),
       side = follow.side
-    const fov = (portrait ? 61 : 48) + graphics.fov + (follow.nos ? 4 : 0) + (view === 'Duel' ? 6 : 0)
-    const key = view + ':' + follow.id
+    const fov = (portrait ? 61 : 48) + graphics.fov + (follow.nos ? 4 : 0) + (view === 'Duel' ? 4 : 0)
+    const key = view + ':' + follow.id + (split ? ':2:' + (follow2?.id || '') : '')
     const cut = lastCamera !== key || lastTime > now
     lastCamera = key
     lastTime = now
     const sign = side > 0 ? -1 : 1
     if (cut) swing = sign
     for (const { d, arch } of arenaScene.arches)
-      arch.visible = view !== 'Udara' || Math.abs(mod(follow.d - d + LAP / 2, LAP) - LAP / 2) > 12
+      arch.visible = view !== 'Udara' || Math.abs(mod(follow.d - d + lap / 2, lap) - lap / 2) > 12
     cam.fov = cut ? fov : cam.fov + (fov - cam.fov) * (1 - Math.exp(-5.6 * dt))
     cam.updateProjectionMatrix()
     const back = portrait ? 4.85 : 4.54
     const offset = portrait ? 0.68 : 1.34
-    const place = (dist, x, height, out) => {
-      const p = track(follow.d - 0.763 + dist, x)
+    const place = (dist, x, height, out, ref = follow) => {
+      const p = track(ref.d - 0.763 + dist, x)
       out.set(p.x, height, p.z)
     }
     if (view === 'Podium') {
       const camPoint = track(
-        49 - (portrait ? Math.max(7.4, 4.05 / cam.aspect) : 6.28),
+        podD - (portrait ? Math.max(7.4, 4.05 / cam.aspect) : 6.28),
         Math.sin(now * 0.6) * 0.36,
       )
       desired.set(camPoint.x, 1.35, camPoint.z)
@@ -443,6 +574,27 @@ export async function createView(canvas) {
     } else if (view === 'Udara') {
       place(-6.2, 0, portrait ? 11 : 8, desired)
       place(2, 0, 0, target)
+    } else if (split) {
+      const sx1 = clamp(side + swing * 1.15, -4.65, 4.65)
+      place(-4.1, sx1, 1.28, desired, follow)
+      place(0.85, side + (follow.lean || 0) * 0.36, 0.98, target, follow)
+      const solo = follow2.id === follow.id
+      const fov2 = (portrait ? 61 : 48) + graphics.fov + (follow2.nos ? 4 : 0) + 4
+      cam2.aspect = activeAspect
+      cam2.fov = cut ? fov2 : cam2.fov + (fov2 - cam2.fov) * (1 - Math.exp(-5.6 * dt))
+      cam2.updateProjectionMatrix()
+      if (solo) {
+        place(4.35, clamp(side - swing * 1.45, -4.65, 4.65), 1.34, desired2, follow2)
+        place(-0.25, side, 0.98, target2, follow2)
+      } else {
+        const s2 = follow2.side || 0
+        place(-4.1, clamp(s2 - swing * 1.15, -4.65, 4.65), 1.28, desired2, follow2)
+        place(0.85, s2 + (follow2.lean || 0) * 0.36, 0.98, target2, follow2)
+      }
+      look2.lerp(target2, cut ? 1 : 1 - Math.exp(-14 * dt))
+      cam2.position.lerp(desired2, cut ? 1 : 1 - Math.exp(-14 * dt))
+      cam2.lookAt(look2)
+      cam2.updateMatrixWorld()
     } else if (view === 'Duel') {
       place(portrait ? -4.15 : -3.06, clamp(side + swing * 4.15, -5.26, 5.26), 1.12, desired)
       place(0.3, side, 0.96, target)
@@ -454,26 +606,31 @@ export async function createView(canvas) {
       place(-back, cx, 1.31 + Math.sin(now * 4) * 0.012, desired)
       place(0.58, side + 0.04 + follow.lean * 0.45, 1.01, target)
     }
-    cam.position.lerp(desired, cut ? 1 : 1 - Math.exp(-22 * dt))
-    look.lerp(target, cut ? 1 : 1 - Math.exp(-22 * dt))
+    cam.position.lerp(desired, cut ? 1 : 1 - Math.exp(-14 * dt))
+    look.lerp(target, cut ? 1 : 1 - Math.exp(-14 * dt))
     cam.lookAt(look)
     cam.updateMatrixWorld()
     dome.position.copy(cam.position)
     sun.target.position.set(t.x, 0, t.z)
     sun.position.copy(sun.target.position).add(V(-17, 20, -32))
-    if (view === 'Podium') podium.pose(race.order.filter((p) => p.finish != null).slice(0, 3), models, now)
-    else
+    const applyCamVis = (activeCam, ref) => {
+      if (view === 'Podium') return podium.pose(race.order.filter((p) => p.finish != null).slice(0, 3), models, now)
       for (const p of visible) {
         const m = models.get(race.riders.find((q) => q.id === p.id))
         const pos = track(p.d - 0.76, p.side)
-        const depth = V(pos.x, 1, pos.z).applyMatrix4(cam.matrixWorldInverse).z
+        const depth = V(pos.x, 1, pos.z).applyMatrix4(activeCam.matrixWorldInverse).z
+        const ahead = loopDist(p.d, ref.d)
         const blocks =
-          (view === 'Duel' && depth > -2.5) ||
+          (view === 'Duel' && !split && depth > -2.5) ||
           (view === 'Grid' && depth > -2.4) ||
-          (view === 'Kejar' && p.d < follow.d - 1.65 && Math.abs(p.side - side) < 2.25)
-        m.root.visible = depth < -0.94 && !(blocks && p.id !== follow.id)
-        if (m.root.visible) m.update(p, now)
+          ((view === 'Kejar' || split) && ahead < -1.65 && ahead > -7 && Math.abs(p.side - (ref.side || 0)) < 2.25)
+        m.root.visible = depth < -0.94 && !(blocks && p.id !== ref.id)
+        if (m.root.visible && m._updated !== now) {
+          m.update(p, now)
+          m._updated = now
+        }
       }
+    }
     pit.forEach((p, i) => {
       const m = models.get(p)
       m.root.visible = true
@@ -485,15 +642,39 @@ export async function createView(canvas) {
           ? new T.Color(6, 0.008, 0.002)
           : new T.Color(0.042, 0.008, 0.006),
       )
+    skids(view === 'Podium' || race.phase !== 'race' ? [] : visible, race.time, dt <= 0)
     particles(view === 'Podium' ? [] : visible, now)
-    composite(
-      scene,
-      cam,
-      graphics.reflections && ((quality !== 'Hemat' && resolution > 0.68) || quality === 'Tinggi'),
-      !graphics.blur || cut || dt <= 0 || view !== 'Kejar' ? 0 : Math.min(0.55, 0.009 / dt),
-      graphics,
-    )
-    return { view, models, cam }
+    const highFx = graphics.reflections && ((quality !== 'Hemat' && resolution > 0.68) || quality === 'Tinggi')
+    const blurAmt = !graphics.blur || cut || dt <= 0 || (view !== 'Kejar' && !split) ? 0 : Math.min(0.55, 0.009 / dt)
+    if (split) {
+      const botH = Math.floor(cssH * 0.5),
+        topH = Math.max(1, cssH - botH)
+      const bufH = canvas.height || cssH,
+        rtBot = Math.floor(bufH * 0.5),
+        rtTop = Math.max(1, bufH - rtBot)
+      applyCamVis(cam, follow)
+      composite(scene, cam, highFx, blurAmt, graphics, { slot: 0, vpY: botH, vpH: topH, rtH: rtTop })
+      applyCamVis(cam2, follow2)
+      const t2 = track(follow2.d - 0.763, follow2.side)
+      dome.position.copy(cam2.position)
+      sun.target.position.set(t2.x, 0, t2.z)
+      sun.position.copy(sun.target.position).add(V(-17, 20, -32))
+      composite(scene, cam2, highFx, blurAmt, graphics, { slot: 1, vpY: 0, vpH: botH, rtH: rtBot })
+      // Ensure all nearby visible riders are updated once and unhidden before projecting tags across both viewports
+      for (const p of visible) {
+        const m = models.get(race.riders.find((q) => q.id === p.id))
+        if (!m) continue
+        m.root.visible = true
+        if (m._updated !== now) {
+          m.update(p, now)
+          m._updated = now
+        }
+      }
+    } else {
+      applyCamVis(cam, follow)
+      composite(scene, cam, highFx, blurAmt, graphics)
+    }
+    return { view, models, cam, cam2: split ? cam2 : null, follow, follow2, split }
   }
   return {
     draw,
