@@ -143,7 +143,7 @@ export class RaceSound {
   update(p, race, paused) {
     if (!this.active || !this.ctx) return
     const t = this.ctx.currentTime
-    const v = (p?.speed || 0) / 18
+    const v = Math.min(1.25, (p?.speed || 0) / 24)
     const set = (param, val) => param.setTargetAtTime(val, t, 0.08)
     set(this.master.gain, paused ? 0 : 0.25)
     set(this.motor.frequency, 75 + v * 310 + (p?.nos ? 95 : 0))

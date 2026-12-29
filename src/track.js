@@ -19,7 +19,7 @@ const shapes = {
 
 export const arenas = Object.freeze({
   A: Object.freeze({ id: 'A', name: 'Sirkuit Dermaga', short: 'DERMAGA', color: '#ffdb08' }),
-  B: Object.freeze({ id: 'B', name: 'Neon Ridge', short: 'NEON RIDGE', color: '#24e4ff' }),
+  B: Object.freeze({ id: 'B', name: 'Neon City', short: 'NEON CITY', color: '#24e4ff' }),
 })
 export const arenaIds = Object.freeze(Object.keys(arenas))
 const arenaKey = (id) => (arenas[String(id).toUpperCase()] ? String(id).toUpperCase() : 'A')

@@ -2,15 +2,16 @@ import { LAP, clamp, bend, arenaIds, arenaInfo } from './track.js'
 
 export const HZ = 60,
   DT = 1 / HZ,
+  BASE_SPEED = 80,
   END = 2 * LAP,
   GRID_SECONDS = 30,
   VOTE_SECONDS = 10,
   LAP_OPTIONS = Object.freeze([3, 5, 10])
 export const gifts = {
-  Rose: { torque: 0.1, cap: 63, color: '#409bff', icon: '🌹' },
-  'Heart Me': { torque: 0.18, cap: 66, color: '#29f5fa', icon: '💖' },
-  Galaxy: { torque: 0.28, cap: 69, color: '#bd78ff', icon: '🌌' },
-  Lion: { torque: 0.4, cap: 72, color: '#ffc529', icon: '🦁' },
+  Rose: { torque: 0.12, cap: 90, seconds: 5, color: '#409bff', icon: '🌹' },
+  'Heart Me': { torque: 0.23, cap: 100, seconds: 8, color: '#29f5fa', icon: '💖' },
+  Galaxy: { torque: 0.38, cap: 115, seconds: 12, color: '#bd78ff', icon: '🌌' },
+  Lion: { torque: 0.55, cap: 130, seconds: 18, color: '#ffc529', icon: '🦁' },
 }
 const colors = [
   '#ffdf09',
@@ -52,6 +53,7 @@ export function formatTime(sec) {
     String(ms % 1000).padStart(3, '0')
   )
 }
+export const isJoin = e => e.type === 'comment' && String(e.comment ?? e.message ?? e.text ?? '').trim() === '!akubang'
 export class Race {
   constructor(demo = true, options = {}) {
     this.demo = demo
@@ -84,7 +86,7 @@ export class Race {
         id,
         name: (String(name || id).trim() || 'Pembalap').slice(0, 24),
         username: (String(username || name || id).trim() || 'pembalap').slice(0, 32),
-        color: colors[i % 16],
+        color: colors[i % colors.length],
         number: numbers[i % 16] + 100 * Math.floor(i / 16),
         cpu,
         credits: [],
@@ -176,7 +178,7 @@ export class Race {
       const p = this.user('demo-' + i, name)
       this.grid(p)
       const [dist, side] = grid[i]
-      Object.assign(p, { d: dist + 27, side, lane: side, speed: 14.6 + (i % 3) * 0.18 })
+      Object.assign(p, { d: dist + 27, side, lane: side, speed: BASE_SPEED / 3.6 - 0.5 + (i % 3) * 0.18 })
     })
     this.round = 1
     this.time = 3.9
@@ -185,6 +187,8 @@ export class Race {
   }
   grid(p) {
     const n = this.riders.length
+    const used = new Set(this.riders.map(rider => rider.color))
+    if (used.has(p.color)) p.color = colors.find(color => !used.has(color)) ?? p.color
     Object.assign(p, {
       d: -1 - Math.floor(n / 4) * 2.9 - (n % 2) * 0.85,
       side: ((n % 4) - 1.5) * 1.78,
@@ -232,6 +236,11 @@ export class Race {
     this.setPhase('lights')
   }
   input(e) {
+    if (e.type === 'comment' && !isJoin(e)) {
+      const voter = this.users.get(String(e.userId))
+      if (!this.voteStage || !this.riders.includes(voter) ||
+          !this.voteChoice(e.comment ?? e.message ?? e.text, this.voteStage)) return
+    }
     const key = String(e.eventId)
     if (this.seen.has(key)) return
     this.seen.add(key)
@@ -241,7 +250,8 @@ export class Race {
     if (e.type === 'comment') {
       p.pulse = this.now + 1.3
       const message = e.comment ?? e.message ?? e.text ?? ''
-      let stage = this.phase === 'arenaVote' ? 'arena' : this.phase === 'lapVote' ? 'lap' : null
+      const wasIdle = this.phase === 'idle'
+      let stage = this.voteStage
       if (this.phase === 'idle') {
         if (!this.wait.includes(p)) this.wait.push(p)
         this.register()
@@ -261,7 +271,7 @@ export class Race {
           this.castVote(p, stage, choice)
           return ['vote', p, choice]
         }
-        return [already ? 'highlight' : 'join', p]
+        return [already && !wasIdle ? 'highlight' : 'join', p]
       }
       if (this.riders.includes(p) && p.finish == null && this.phase !== 'podium') return ['highlight', p]
       if (this.wait.includes(p)) return ['waiting', p]
@@ -292,7 +302,7 @@ export class Race {
       const first = p.credits[0]
       p.nos = first.type
       if (--first.count === 0) p.credits.shift()
-      p.remain = HZ * 5
+      p.remain = HZ * gifts[p.nos].seconds
       this.onEvent('boost', p)
     }
     if (!p.remain) return
@@ -302,20 +312,22 @@ export class Race {
     if (p.finish != null) return
     const g = this.power(p),
       a = p.seed
-    const torque = g ? g.torque * clamp((301 - p.remain) / 12, 0, 1) : 0
+    const torque = g ? g.torque * clamp((g.seconds * HZ + 1 - p.remain) / 12, 0, 1) : 0
     const bendNow = bend(p.d)
     const wet = clamp((Math.abs(p.side) - 2.3) * 0.48, 0, 1)
-    const grip = 4.05 - 0.65 * wet + 0.19 * Math.sin(a)
+    const grip = 12.5 - 2.5 * wet + 0.35 * Math.sin(a)
     const brake = 4.7 - 1.15 * wet
-    let limit = (g?.cap || 60) / 3.6,
+    let limit = (g?.cap || BASE_SPEED) / 3.6,
       corner = 100
-    // Conservative speed envelope using the available braking distance.
+    // Carry speed through tight bends, while preserving NOS and the wet edge penalty.
+    const apexSpeed = limit * (0.86 - 0.06 * wet)
     for (let ahead = 0; ahead <= 35; ahead += 2.5) {
       const k = Math.abs(bend(p.d + ahead))
       corner = Math.min(
         corner,
         Math.sqrt(
-          grip * Math.max(3, 1 / Math.max(k, 0.0001) - p.side * Math.sign(bendNow)) + 2 * brake * ahead,
+          Math.max(apexSpeed ** 2, grip * (1 / Math.max(k, 0.0001) - p.side * Math.sign(bendNow))) +
+            2 * brake * ahead,
         ),
       )
     }
@@ -352,7 +364,8 @@ export class Race {
     p.drift += ((p.side - prevSide) * HZ - p.drift) * 0.1
     const draft = front && front.d - p.d > 2 ? 0.4 : 0
     if (front && front.d - p.d < 2.4) limit = Math.min(limit, Math.max(0, front.speed - 1.5))
-    const accel = (4.9 + 0.34 * Math.cos(a + p.d * 0.035)) * (1 + torque) + draft - 0.009 * p.speed * p.speed
+    const driveOut = clamp(Math.abs(bendNow) * 32, 0, 1) * (1 - wet * 0.35)
+    const accel = (6.45 + 2.1 * driveOut + 0.34 * Math.cos(a + p.d * 0.035)) * (1 + torque) + draft - 0.0032 * p.speed * p.speed
     const target = Math.min(limit, corner)
     p.acc =
       p.speed > target + 0.03
@@ -360,7 +373,7 @@ export class Race {
         : Math.min(accel, (target - p.speed) * HZ)
     p.speed = Math.max(0, p.speed + p.acc * DT)
     const lateral = bendNow * p.speed * p.speed + p.drift * 1.3
-    p.lean += (clamp(Math.atan(lateral / 9.81), -0.62, 0.62) - p.lean) * 0.095
+    p.lean += (clamp(Math.atan(lateral / 9.81), -0.94, 0.94) - p.lean) * 0.095
     // Distance is measured at the leading tip of the front tyre.
     const ds = (p.speed * DT) / clamp(1 - p.side * bendNow, 0.75, 1.25)
     p.d += ds

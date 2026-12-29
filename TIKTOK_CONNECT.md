@@ -1,61 +1,20 @@
-# Koneksi TikTok LIVE ke Sirkuit Kilat
+# Koneksi TikTok LIVE ke Skuterran
 
 Dokumen ini menjelaskan cara menghubungkan komentar dan Gift TikTok LIVE ke game
 balap skuter listrik.
 
-## Status integrasi
+## TikFinity Desktop dan OBS
 
-Game sudah menyediakan relay lokal dan overlay vertikal. Akses TikTok LIVE asli
-memerlukan connector atau API/SDK yang diizinkan TikTok. Login TikTok, token, dan
-cookie tidak ditaruh di halaman game.
+Jalur ini menggunakan Event API dari [TikFinity Desktop](https://tikfinity.zerody.one/). Game tidak meminta aplikasi TikTok Developer, client key, cookie, kata sandi atau token TikTok. Host tetap perlu akses LIVE, akun TikFinity dan izin untuk jenis siaran yang dipakai. Pastikan mekanisme interaktif termasuk Gift sesuai ketentuan platform dan hak atas konten. Lihat [TikTok for Gaming](https://cp-game.tiktok.com/interactive-game-registration).
 
-Arsitektur koneksinya adalah
+1. Gunakan Node.js 22.4+ dengan WebSocket bawaan (diuji dengan Node.js 24). Jalankan **Jalankan.cmd** di PC siaran.
+2. Buka TikFinity Desktop di PC yang sama. Selesaikan Setup dan hubungkan ke siaran TikTok LIVE yang berwenang. Gunakan aplikasi resmi untuk autentikasi.
+3. Buka [Admin](http://127.0.0.1:5187/admin) → Pengaturan → Monitor sesi. Pilih **LIVE · TikFinity Desktop**. Server akan terhubung ke `ws://localhost:21213/` dan mencoba lagi jika aplikasi terputus. Status tersambung hanya membuktikan koneksi ke aplikasi.
+4. Salin URL OBS di monitor. Pada OBS pilih Sources → + → [Browser](https://obsproject.com/kb/browser-source). Matikan Local file. Masukkan `http://127.0.0.1:5187/overlay`, ukuran 1080 × 1920, 60 FPS. Pastikan kanvas dan posisi sumber cocok. Sumber ini menampilkan balapan dan tidak memulai siaran atau menyediakan akses streaming ke TikTok.
+5. Coba komentar `!akubang` dari siaran uji. Periksa waktu event, nama di grid, dan tampilan OBS. Coba vote sebelum menguji Gift. Uji efek NOS gratis lewat simulasi admin. Jangan mengirim Gift berbayar hanya untuk pengujian.
+6. Seusai siaran pilih **Offline** untuk menghentikan koneksi lalu kosongkan sesi. Semua kontrol hanya untuk mesin lokal. Jangan publikasikan port 5187 atau 21213.
 
-```text
-TikTok LIVE
-    ↓ komentar / Gift
-Connector yang disetujui TikTok
-    ↓ POST JSON
-http://127.0.0.1:5187/events
-    ↓ SSE
-Sirkuit Kilat
-    ↓
-Overlay 9:16 di TikTok LIVE Studio atau OBS
-```
-
-## Jalur resmi TikTok
-
-1. Daftarkan game di [TikTok LIVE Interactive Games](https://cp-game.tiktok.com/interactive-game-registration).
-   Program ini memang ditujukan untuk menghubungkan Gift LIVE dengan aksi di dalam game.
-2. Buat aplikasi pada [TikTok for Developers](https://developers.tiktok.com/docs/en/getting-started-create-an-app)
-   dan ajukan akses produk yang diperlukan.
-3. Uji integrasi di Sandbox jika tersedia, lalu siapkan demo end-to-end, URL kebijakan
-   privasi, dan akun demo untuk proses review. Integrasi LIVE TikTok harus disetujui
-   sebelum digunakan pada produksi.
-4. Setelah connector mendapat event LIVE, kirim event tersebut ke relay lokal game.
-
-Jangan melakukan scraping halaman LIVE atau memasukkan password, cookie, maupun token
-TikTok ke browser source. Gunakan connector yang memiliki akses resmi atau layanan
-integrasi yang sudah disetujui.
-
-## Menjalankan game
-
-Di folder proyek, jalankan
-
-```powershell
-.\Jalankan.cmd
-```
-
-Kemudian tambahkan alamat berikut sebagai Browser Source di TikTok LIVE Studio atau
-OBS.
-
-```text
-http://127.0.0.1:5187/overlay
-```
-
-Gunakan ukuran `1080 × 1920` dan target `60 FPS`. Biarkan proses game dan connector
-berjalan pada komputer yang sama karena relay saat ini hanya menerima koneksi dari
-`127.0.0.1`.
+Satu koneksi server menerima chat dan Gift untuk semua overlay. Pilih hanya satu sumber. Mode TikFinity menolak POST eksternal agar satu Gift tidak masuk dua kali. Untuk konektor HTTP di bawah ini, pilih **LIVE · Relai + simulasi**.
 
 ## Format event dari connector
 
@@ -71,14 +30,14 @@ Connector mengirim `POST` ke `http://127.0.0.1:5187/events` dengan header
   "userId": "7123456789",
   "username": "rani_live",
   "name": "Rani",
-  "comment": "gas"
+  "comment":"!akubang"
 }
 ```
 
-Komentar pertama dari user memasukkan user tersebut ke grid. `username` adalah nama
+Hanya komentar persis `!akubang` yang memasukkan pemain ke grid atau antrean. `username` adalah nama
 yang ditampilkan di atas pembalap.
 
-Saat fase vote aktif, isi `comment` menentukan pilihan. Gunakan `A` atau `B` untuk
+Saat fase vote aktif, hanya pemain di grid yang boleh memilih. Gunakan `A` atau `B` untuk
 arena, lalu `3`, `5`, atau `10` untuk jumlah LAP. Teks seperti `vote B` dan `lap 5`
 juga diterima. Satu user memiliki satu suara pada setiap tahap dan suara terakhirnya
 yang dipakai. Setiap tahap berlangsung 10 detik. Jika semua suara kosong, pilihan
@@ -98,9 +57,7 @@ diambil secara acak.
 }
 ```
 
-Game memetakan Gift ke NOS selama 5 detik. Nama yang dipakai game adalah `Rose`,
-`Heart Me`, `Galaxy`, dan `Lion`. Nama Gift lain tetap diterima dan memakai kekuatan
-dasar `Rose`.
+Batas kecepatan dasar 80 km/jam. Setiap unit Gift memberi NOS sesuai nama yang dikirim konektor. Rose 90 km/jam selama 5 detik, Heart Me 100 km/jam selama 8 detik, Galaxy 115 km/jam selama 12 detik, dan Lion 130 km/jam selama 18 detik. Nama lain diperlakukan sebagai Rose.
 
 Gunakan `eventId` yang stabil. Untuk Gift berturut-turut, kirim ID berbeda saat jumlah
 Gift bertambah. Jika connector mengirim jumlah kumulatif, sertakan `streakId` dan
@@ -159,13 +116,11 @@ Setelah game terbuka, uji relay dari PowerShell.
 
 ```powershell
 $url = 'http://127.0.0.1:5187/events'
-Invoke-RestMethod -Method Post -Uri $url -ContentType 'application/json' -Body '{"eventId":"test-comment-001","type":"comment","userId":"u-17","username":"rani_live","name":"Rani","comment":"gas"}'
+Invoke-RestMethod -Method Post -Uri $url -ContentType 'application/json' -Body '{"eventId":"test-comment-001","type":"comment","userId":"u-17","username":"rani_live","name":"Rani","comment":"!akubang"}'
 Invoke-RestMethod -Method Post -Uri $url -ContentType 'application/json' -Body '{"eventId":"test-gift-001","type":"gift","userId":"u-17","username":"rani_live","giftName":"Galaxy","count":1}'
 ```
 
-HTTP `202` berarti event diteruskan ke overlay yang sedang tersambung. HTTP `503`
-berarti belum ada halaman game atau overlay yang tersambung, jadi buka `/overlay`
-lebih dulu lalu kirim ulang event.
+HTTP `202` berarti server menerima event untuk diproses, termasuk saat overlay belum terbuka. HTTP `409` berarti mode Offline atau TikFinity aktif. Buka http://127.0.0.1:5187/admin → Pengaturan → Monitor sesi untuk mengaktifkan LIVE dan memeriksa waktu event terakhir serta jumlah overlay. Gunakan komputer yang sama untuk admin, konektor dan overlay.
 
 ## Troubleshooting
 

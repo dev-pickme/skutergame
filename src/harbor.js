@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { city } from './city.js'
 import { LAP, track } from './track.js'
 import { V, Batch, mesh, paint, std, basic, seeded } from './geometry.js'
 
@@ -65,7 +66,7 @@ function road(scene, asphalt, arena = 'A') {
   }
   ribbon(scene, -6.3, 6.3, 0, mat, 2.1)
   const line = std(0xdadfe4, { roughness: 0.49, normalMap }),
-    trim = std(yellow)
+    trim = arena === 'B' ? basic(0x24e4ff) : std(yellow)
   for (const side of [-1, 1]) {
     const s = side * 4.84
     ribbon(scene, s - 0.075, s + 0.075, 0.009, line)
@@ -133,22 +134,14 @@ function road(scene, asphalt, arena = 'A') {
     c.lineTo(64, 0)
     c.stroke()
   })
-  const ads = paint(2048, 144, (c, w, h) => {
+  const ads = paint(1280, 154, (c, w, h) => {
     c.fillStyle = '#111621'
     c.fillRect(0, 0, w, h)
-    c.fillStyle = '#ffdb08'
-    c.fillRect(0, 0, 630, h)
-    chevrons(c, 24, 7, 8, ink, 72, 126)
-    c.font = 'italic 900 102px Barlow'
+    chevrons(c, 28, 24, 3, '#ffdb08', 62, 106)
+    c.font = 'italic 900 118px Barlow'
     c.fillStyle = 'white'
-    c.fillText('SIRKUIT', 706, 108)
-    c.fillStyle = '#ffdb08'
-    c.fillText('KILAT', 1120, 108)
-    c.fillStyle = '#e9e9ea'
-    c.fillRect(1500, 0, 548, h)
-    c.fillStyle = '#141824'
-    c.font = 'italic 900 79px Barlow'
-    c.fillText('E–RACING', 1580, 102)
+    c.textAlign = 'center'
+    c.fillText('Space Available', 740, 115, 970)
   })
   const fMat = basic(0xffffff, {
     map: wire,
@@ -161,7 +154,7 @@ function road(scene, asphalt, arena = 'A') {
   for (const side of [-1, 1]) {
     for (const [x, lo, h, m, rep] of [
       [6.11, 0.82, 1.96, fMat, 0.17],
-      [5.905, 0.085, 0.66, aMat, 10],
+      [5.905, 0.085, 0.66, aMat, LAP / 100],
     ]) {
       const pos = [],
         uv = [],
@@ -206,8 +199,8 @@ function signage(scene, arena = 'A') {
     arches = []
   const ridge = arena === 'B',
     accent = ridge ? '#25e4ff' : '#ffdc0f',
-    title = ridge ? 'NEON' : 'SIRKUIT',
-    subtitle = ridge ? 'RIDGE' : 'KILAT'
+    title = ridge ? 'NEON ' : 'SKUTER',
+    subtitle = ridge ? 'CITY' : 'RAN'
   const banner = paint(2048, 256, (c, w, h) => {
     c.fillStyle = '#10141b'
     c.fillRect(0, 0, w, h)
@@ -221,18 +214,19 @@ function signage(scene, arena = 'A') {
         c.fillRect(w - (x + 1) * 64, y * 64, 64, 64)
       }
     c.font = 'italic 900 182px Barlow'
+    const x = (w - c.measureText(title + subtitle).width) / 2
     c.fillStyle = '#ffffff'
-    c.fillText(title, 408, 192)
+    c.fillText(title, x, 192)
     c.fillStyle = accent
-    c.fillText(subtitle, 1140, 192)
+    c.fillText(subtitle, x + c.measureText(title).width, 192)
   })
   const flag = paint(160, 640, (c, w, h) => {
     c.fillStyle = accent
     c.fillRect(0, 0, w, h)
     c.rotate(-Math.PI / 2)
     c.fillStyle = '#11141a'
-    c.font = 'italic 900 148px Barlow'
-    c.fillText('KILAT', -535, 127)
+    c.font = 'italic 900 90px Barlow'
+    c.fillText('SKUTERRAN', -615, 110, 420)
     chevrons(c, -180, 17, 2, '#11141a', 62, 118)
   })
   const boards = std(0xffffff, { map: banner, side: T.DoubleSide, emissiveMap: banner, emissive: 0x555555 })
@@ -445,6 +439,7 @@ function port(scene, concrete, metal) {
 }
 export function harbor(scene, asphalt, concrete, metal, arena = 'A') {
   road(scene, asphalt, arena)
-  port(scene, concrete, metal)
+  if (arena === 'B') city(scene)
+  else port(scene, concrete, metal)
   return signage(scene, arena)
 }

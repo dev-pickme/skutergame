@@ -2,3 +2,5 @@ node_modules/
 dist/
 .qa/
 *.log
+blender/*.blend[0-9]*
+blender/.export-*/

@@ -1,8 +1,10 @@
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { V, mesh, box, std, basic, paint } from './geometry.js'
 import { harbor } from './harbor.js'
 import { createRider } from './rider.js'
+import { defaults } from './session.js'
 import { clamp, track, LAP, mod, setArena, arenaIds } from './track.js'
 import { gifts } from './race.js'
 
@@ -19,11 +21,11 @@ function sky(scene, env) {
     scene,
     new T.SphereGeometry(510, 40, 20),
     new T.ShaderMaterial({
-      uniforms: { pano: { value: env }, sun: { value: sunDir } },
+      uniforms: { pano: { value: env }, sun: { value: sunDir }, cityNight: { value: false } },
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `uniform sampler2D pano;uniform vec3 sun;varying vec3 v;
+      fragmentShader: `uniform sampler2D pano;uniform vec3 sun;uniform bool cityNight;varying vec3 v;
     void main(){
       vec3 d=normalize(v);
       float dawn=1.-smoothstep(-.05,.45,d.y);
@@ -33,6 +35,7 @@ function sky(scene, env) {
       vec3 sky=texture2D(pano,uv).rgb;
       sky*=mix(vec3(.36,.51,.74),vec3(.72,.4,.24),dawn)*.8;
       sky+=vec3(1.,.43,.14)*(.48*exp(-a*4.)+1.9*exp(-a*18.)+11.*(1.-smoothstep(.019,.021,a)));
+      if(cityNight) sky=mix(vec3(.012,.017,.08),vec3(.29,.09,.33),dawn)+sky*vec3(.018,.035,.14);
       gl_FragColor=vec4(sky,1.);
     }`,
     }),
@@ -47,6 +50,7 @@ uniform vec3 eye;
 uniform vec2 pixel;
 uniform float motion;
 uniform bool high;
+uniform float brightness, saturation;
 varying vec2 uv0;
 float rand(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005837))));}
 vec3 world(vec2 uv,float depth){
@@ -99,10 +103,10 @@ void main(){
   }
   col+=bloom*.034;
   col*=1.-.3*dot((uv0-.5)*1.65,(uv0-.5)*1.65);
-  col*=vec3(1.065,1.016,.995);
+  col*=vec3(1.065,1.016,.995)*brightness;
   col=clamp((col*(2.51*col+.03))/(col*(2.43*col+.59)+.14),0.,1.);
   col+=vec3(.001,.005,.014)*(1.-col);
-  col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.1);
+  col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.1*saturation);
   gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
   gl_FragColor.rgb+=(grain-.5)*.012;
@@ -125,6 +129,8 @@ function fx(renderer) {
     pixel: { value: new T.Vector2() },
     motion: { value: 0 },
     high: { value: true },
+    brightness: { value: 1 },
+    saturation: { value: 1 },
   }
   mesh(
     post,
@@ -135,7 +141,9 @@ function fx(renderer) {
       fragmentShader: postFX,
     }),
   )
-  return (scene, cam, high, motion) => {
+  return (scene, cam, high, motion, graphics) => {
+    u.brightness.value = graphics.brightness / 100
+    u.saturation.value = graphics.saturation / 100
     const { width: w, height: h } = renderer.domElement
     target.setSize(w, h)
     u.pixel.value.set(1 / w, 1 / h)
@@ -258,9 +266,11 @@ export async function createView(canvas) {
     bundle.remove()
   }
   const loader = new T.TextureLoader(manager)
-  const [env, concrete, metal, tyre, ...asphalt] = await Promise.all([
+  const [racer, scooter, env, concrete, metal, ...asphalt] = await Promise.all([
+    new GLTFLoader(manager).loadAsync('./racer.glb'),
+    new GLTFLoader(manager).loadAsync('./scooter.glb'),
     new HDRLoader(manager).loadAsync('./sky.hdr'),
-    ...['concrete_wall_009', 'metal_plate_02', 'rubber', 'asphalt_diff', 'asphalt_nor_gl', 'asphalt_arm'].map(
+    ...['concrete_wall_009', 'metal_plate_02', 'asphalt_diff', 'asphalt_nor_gl', 'asphalt_arm'].map(
       (s) => loader.loadAsync('./' + s + '.jpg'),
     ),
   ])
@@ -283,11 +293,18 @@ export async function createView(canvas) {
   const fill = new T.HemisphereLight(0xe6f0ff, 0x776e78, 1.03)
   scene.add(sun, sun.target, fill)
   const arenaScenes = new Map()
+  const decorations = typeof __ARENA_MODELS__ === 'undefined' ? [] : __ARENA_MODELS__
   for (const id of arenaIds) {
     setArena(id)
     const root = new T.Group()
     scene.add(root)
     arenaScenes.set(id, { root, ...harbor(root, asphalt, concrete, metal, id) })
+    const model = 'arena-' + id + '.glb'
+    if (decorations.includes(model)) {
+      new GLTFLoader(manager).loadAsync('./' + model)
+        .then(({ scene }) => root.add(scene))
+        .catch(error => console.warn('Gagal memuat ' + model, error))
+    }
     root.visible = id === 'A'
   }
   setArena('A')
@@ -302,7 +319,8 @@ export async function createView(canvas) {
   let lastCamera = '',
     swing = 1,
     mode = 'Kejar',
-    quality = 'Auto',
+    graphics = defaults,
+    quality = graphics.quality,
     resolution = 1,
     auto = true,
     lastTime = 0,
@@ -314,17 +332,26 @@ export async function createView(canvas) {
     cam.aspect = w / h
     const factor = quality === 'Hemat' ? 0.72 : quality === 'Tinggi' ? 1 : resolution
     renderer.setPixelRatio(
-      Math.min(devicePixelRatio, quality === 'Tinggi' ? 1.65 : 1.3, Math.sqrt(2200000 / (w * h))) * factor,
+      Math.min(devicePixelRatio, quality === 'Tinggi' ? 1.65 : 1.3, Math.sqrt(2200000 / (w * h))) * factor * graphics.scale / 100,
     )
     renderer.setSize(w, h, false)
     cam.updateProjectionMatrix()
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
-  function draw(race, dt) {
+  function draw(race, dt, smoothPoses) {
     const selectedArena = race.arena || 'A'
     if (selectedArena !== activeArena) {
       activeArena = setArena(selectedArena)
+      const night = activeArena === 'B'
+      dome.material.uniforms.cityNight.value = night
+      scene.fog.color.set(night ? 0x463469 : 0xe7ab8d)
+      scene.fog.density = night ? .007 : .0053
+      scene.environmentIntensity = night ? .15 : .27
+      sun.color.set(night ? 0x89aeff : 0xffdbac)
+      sun.intensity = night ? 1.65 : 3.45
+      fill.color.set(night ? 0x9bcaff : 0xe6f0ff)
+      fill.groundColor.set(night ? 0xc075ac : 0x776e78)
       for (const [id, data] of arenaScenes) data.root.visible = id === activeArena
       const start = track(49)
       podium.stage.position.set(start.x, 0, start.z)
@@ -335,7 +362,7 @@ export async function createView(canvas) {
       focus = race.focus,
       now = race.now
     const poses =
-      replay ||
+      replay || smoothPoses ||
       race.riders.map((p) =>
         p.finish == null ? p : { ...p, d: p.d + Math.min(38, (race.time - p.finish) * p.speed), nos: null },
       )
@@ -344,12 +371,12 @@ export async function createView(canvas) {
     const required = new Set([...race.riders, ...pit])
     for (const [p, model] of models) {
       model.root.visible = false
-      if (!required.has(p)) {
+      if (!required.has(p) || model.color !== p.color) {
         model.dispose()
         models.delete(p)
       }
     }
-    for (const u of required) if (!models.has(u)) models.set(u, createRider(scene, u, tyre))
+    for (const u of required) if (!models.has(u)) models.set(u, createRider(scene, u, scooter.scene, racer.scene))
     const leader = poses.find((p) => p.id === race.order[0]?.id)
     const active = poses.find((p) => p.id === focus?.id) || { d: 1, side: 0, lean: 0, speed: 0 }
     let follow = active
@@ -383,7 +410,7 @@ export async function createView(canvas) {
     const portrait = cam.aspect < 0.85
     const t = track(follow.d - 0.763, follow.side),
       side = follow.side
-    const fov = (portrait ? 61 : 48) + (follow.nos ? 4 : 0) + (view === 'Duel' ? 6 : 0)
+    const fov = (portrait ? 61 : 48) + graphics.fov + (follow.nos ? 4 : 0) + (view === 'Duel' ? 6 : 0)
     const key = view + ':' + follow.id
     const cut = lastCamera !== key || lastTime > now
     lastCamera = key
@@ -392,7 +419,7 @@ export async function createView(canvas) {
     if (cut) swing = sign
     for (const { d, arch } of arenaScene.arches)
       arch.visible = view !== 'Udara' || Math.abs(mod(follow.d - d + LAP / 2, LAP) - LAP / 2) > 12
-    cam.fov = cut ? fov : cam.fov + (fov - cam.fov) * 0.09
+    cam.fov = cut ? fov : cam.fov + (fov - cam.fov) * (1 - Math.exp(-5.6 * dt))
     cam.updateProjectionMatrix()
     const back = portrait ? 4.85 : 4.54
     const offset = portrait ? 0.68 : 1.34
@@ -462,8 +489,9 @@ export async function createView(canvas) {
     composite(
       scene,
       cam,
-      (quality !== 'Hemat' && resolution > 0.68) || quality === 'Tinggi',
-      cut || dt <= 0 || view !== 'Kejar' ? 0 : Math.min(0.55, 0.009 / dt),
+      graphics.reflections && ((quality !== 'Hemat' && resolution > 0.68) || quality === 'Tinggi'),
+      !graphics.blur || cut || dt <= 0 || view !== 'Kejar' ? 0 : Math.min(0.55, 0.009 / dt),
+      graphics,
     )
     return { view, models, cam }
   }
@@ -477,9 +505,12 @@ export async function createView(canvas) {
       duelEnd = 0
       lastCamera = ''
     },
-    setQuality(q) {
-      quality = q
-      resize()
+    setGraphics(next) {
+      const resizeNeeded = quality !== next.quality || graphics.scale !== next.scale
+      graphics = next
+      quality = next.quality
+      renderer.shadowMap.enabled = next.shadows
+      if (resizeNeeded) resize()
     },
     adapt(fps) {
       if (quality !== 'Auto') return

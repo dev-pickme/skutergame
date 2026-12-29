@@ -1,10 +1,12 @@
 {
   "name": "scooter-game",
   "version": "1.0.0",
-  "description": "Sirkuit Kilat | Simulator balap skuter TikTok LIVE",
+  "description": "Skuterran | Simulator balap skuter TikTok LIVE",
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:browser": "node test/browser.mjs",
+    "test:studio": "node test/studio.mjs",
+    "test:site": "node test/site.mjs",
     "build": "node build.mjs",
     "offline": "node build.mjs --offline",
     "start": "node server.mjs",

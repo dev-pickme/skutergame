@@ -1,0 +1,4 @@
+[mcp_servers.skutergame_blender]
+command = "node"
+args = ["D:/Codex/Skutergame/blender/mcp.mjs"]
+tool_timeout_sec = 150

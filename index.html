@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>Sirkuit Kilat • Balap Skuter Listrik</title>
+<title>Skuterran • Balap Skuter Listrik</title>
 <link rel="icon" href="./kilat.svg">
 <link rel="stylesheet" href="./main.css">
 </head>
@@ -14,7 +14,7 @@
   <div class="shade"></div>
   <div id="tags"></div>
   <header>
-    <div class="wordmark"><img src="./kilat.svg" alt="">SIRKUIT<span>KILAT</span></div>
+    <div class="wordmark"><img src="./kilat.svg" alt="">Skuter<span>ran</span></div>
     <div class="timing">
       <span class="lap"><i data-lucide="flag-triangle-right"></i>LAP <b id="lap">1</b><em id="lapTotal">/2</em></span>
       <span class="time"><i data-lucide="timer"></i><b id="timer">00:00.000</b></span>
@@ -37,6 +37,9 @@
     <span><i data-lucide="map-pin"></i> <b id="arenaName">SIRKUIT DERMAGA</b></span>
   </div>
   <div id="info" hidden></div>
+  <section id="vote" hidden aria-label="Voting penonton"></section>
+  <div id="joinHint" hidden>Ketik <b>!akubang</b> untuk ikut balapan</div>
+  <div id="disconnect" hidden>Server terputus · Menyambung kembali…</div>
   <div id="banner" hidden></div>
   <div id="line" hidden></div>
   <div id="waiting" hidden></div>
@@ -48,7 +51,7 @@
       <div id="choices" hidden></div>
     </div>
     <div class="buttons">
-      <button class="primary" id="join"><i data-lucide="message-circle"></i>Ikut balap</button>
+      <button class="primary" id="join"><i data-lucide="message-circle"></i>Simulasi komentar</button>
       <button class="secondary" id="gift"><i data-lucide="gift"></i>Kirim Gift</button>
     </div>
   </div>
@@ -67,7 +70,7 @@
     </form>
   </dialog>
   <div id="loading">
-    <div class="wordmark"><img src="./kilat.svg" alt="">SIRKUIT<span>KILAT</span></div>
+    <div class="wordmark"><img src="./kilat.svg" alt="">Skuter<span>ran</span></div>
     <div class="progress"></div><p>Menyiapkan Sirkuit Dermaga…</p>
   </div>
 </main>
