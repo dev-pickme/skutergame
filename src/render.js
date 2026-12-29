@@ -5,7 +5,7 @@ import { V, mesh, box, std, basic, paint } from './geometry.js'
 import { harbor } from './harbor.js'
 import { createRider } from './rider.js'
 import { defaults } from './session.js'
-import { clamp, track, arenaLap, mod, setArena, arenaIds } from './track.js'
+import { clamp, track, arenaLap, mod, setArena, arenaIds, bend } from './track.js'
 import { gifts } from './race.js'
 
 const sunDir = V(-0.36, 0.13, -0.94).normalize()
@@ -428,6 +428,9 @@ export async function createView(canvas) {
     desired2 = V(),
     target2 = V()
   let lastCamera = '',
+    lastFollowKey = '',
+    lastViewMode = '',
+    wasSplit = false,
     swing = 1,
     mode = 'Kejar',
     graphics = defaults,
@@ -435,8 +438,11 @@ export async function createView(canvas) {
     resolution = 1,
     auto = true,
     lastTime = 0,
-    cutUntil = 0,
-    duelEnd = 0,
+    autoView = 'Kejar',
+    autoBag = [],
+    autoUntil = 0,
+    autoEventCool = 0,
+    prevAutoNos = null,
     animNow = 0,
     frameSeq = 0
   function resize() {
@@ -492,21 +498,57 @@ export async function createView(canvas) {
       }
     }
     for (const u of required) if (!models.has(u)) models.set(u, createRider(scene, u, scooter.scene, racer.scene))
-    const tight =
-      race.phase === 'race' &&
-      race.riders.find(
-        (p) =>
-          p !== focus &&
-          p.finish == null &&
-          Math.abs(p.d - follow.d) < 1.1 &&
-          Math.abs(p.side - follow.side) > 1,
-      )
-    if (auto && now > cutUntil && tight && mode === 'Kejar' && race.time > 13) {
-      duelEnd = now + 3.3
-      cutUntil = now + 18
+    const autoModes = ['Kejar', 'Udara', 'POV', 'Duel']
+    const popAutoBag = (exclude) => {
+      if (!autoBag.length) {
+        autoBag = autoModes.filter((m) => race.riders.length >= 2 || m !== 'Duel')
+        for (let i = autoBag.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1))
+          ;[autoBag[i], autoBag[j]] = [autoBag[j], autoBag[i]]
+        }
+        if (autoBag.length > 1 && autoBag[0] === exclude) autoBag.push(autoBag.shift())
+      }
+      const pick = autoBag.shift() || 'Kejar'
+      return pick === exclude && autoBag.length ? autoBag.shift() : pick
     }
-    let view = mode
-    if ((now < duelEnd && auto && race.phase === 'race') || mode === 'Duel') view = 'Duel'
+    const useAutoView = (next, dur, eventCool = 0) => {
+      autoView = next
+      autoBag = autoBag.filter((m) => m !== next)
+      autoUntil = animNow + dur
+      if (eventCool) autoEventCool = animNow + eventCool
+    }
+    const nearbyActive =
+      race.phase === 'race'
+        ? poses.filter((p) => p.id !== follow.id && p.finish == null && Math.abs(loopDist(p.d, follow.d)) < 5.5)
+        : []
+    const tight = nearbyActive.find((p) => Math.abs(p.d - follow.d) < 2.2)
+    if (race.phase !== 'race') {
+      autoView = 'Kejar'
+      autoBag = []
+      autoUntil = 0
+      autoEventCool = 0
+      prevAutoNos = null
+    } else if (auto) {
+      if (race.time < 2.6) {
+        autoView = 'Kejar'
+        autoUntil = animNow + 1.4
+      } else {
+        const nosBurst = Boolean(follow.nos && prevAutoNos !== follow.nos)
+        const rubBurst = (follow.rub || 0) > 0.25
+        const packCurve = Math.abs(bend(follow.d || 0)) > 0.016 && nearbyActive.length >= 2
+        if (animNow > autoEventCool && (rubBurst || (tight && autoView !== 'Duel'))) {
+          useAutoView('Duel', 3.6 + Math.random() * 1.2, 8.5)
+        } else if (animNow > autoEventCool && nosBurst) {
+          useAutoView(autoView !== 'POV' ? 'POV' : 'Kejar', 3.8 + Math.random() * 1.2, 7.5)
+        } else if (animNow > autoEventCool && packCurve && autoView !== 'Udara') {
+          useAutoView('Udara', 3.5 + Math.random() * 1.2, 8.5)
+        } else if (animNow >= autoUntil) {
+          useAutoView(popAutoBag(autoView), 3.6 + Math.random() * 1.8)
+        }
+      }
+      prevAutoNos = follow.nos || null
+    }
+    let view = auto && race.phase === 'race' ? autoView : mode
     if (race.phase === 'idle' || race.phase === 'grid' || race.phase === 'lights' || race.phase === 'lapVote') view = 'Grid'
     if (replay || (auto && leader && leader.d > race.endDistance - 6 && leader.d < race.endDistance + 8 && race.phase === 'race')) {
       view = 'Finis'
@@ -547,8 +589,14 @@ export async function createView(canvas) {
       side = follow.side
     const fov = (portrait ? 61 : 48) + graphics.fov + (follow.nos ? 4 : 0) + (view === 'Duel' ? 4 : 0) + (view === 'POV' ? 20 : 0)
     const key = view + ':' + follow.id + (split ? ':2:' + (follow2?.id || '') : '')
-    const cut = lastCamera !== key || lastTime > now
+    const focusChanged = lastFollowKey !== follow.id || lastTime > now
+    const sameRiderSwitch = lastCamera !== key && !focusChanged && view !== 'POV' && lastViewMode !== 'POV' && split === wasSplit
+    const cut = (lastCamera !== key && !sameRiderSwitch) || lastTime > now
+    const cut2 = cut || !wasSplit
     lastCamera = key
+    lastFollowKey = follow.id
+    lastViewMode = view
+    wasSplit = split
     lastTime = now
     const sign = side > 0 ? -1 : 1
     if (cut) swing = sign
@@ -611,8 +659,8 @@ export async function createView(canvas) {
         place(-4.1, clamp(s2 - swing * 1.15, -4.65, 4.65), 1.28, desired2, follow2)
         place(0.85, s2 + (follow2.lean || 0) * 0.26, 0.98, target2, follow2)
       }
-      look2.lerp(target2, cut ? 1 : 1 - Math.exp(-20 * dt))
-      cam2.position.lerp(desired2, cut ? 1 : 1 - Math.exp(-20 * dt))
+      look2.lerp(target2, cut2 ? 1 : 1 - Math.exp(-20 * dt))
+      cam2.position.lerp(desired2, cut2 ? 1 : 1 - Math.exp(-20 * dt))
       cam2.lookAt(look2)
       cam2.updateMatrixWorld()
     } else if (view === 'Duel') {
@@ -626,8 +674,8 @@ export async function createView(canvas) {
       place(-back, cx, 1.31 + Math.sin(animNow * 3.5) * 0.008, desired)
       place(0.58, side + 0.04 + (follow.lean || 0) * 0.28, 1.01, target)
     }
-    const camLerp = cut || view === 'POV' ? 1 : 1 - Math.exp(-20 * dt)
-    const lookLerp = cut ? 1 : 1 - Math.exp(view === 'POV' ? -24 * dt : -20 * dt)
+    const camLerp = cut || view === 'POV' ? 1 : 1 - Math.exp((sameRiderSwitch ? -8.5 : -24) * dt)
+    const lookLerp = cut ? 1 : 1 - Math.exp(view === 'POV' ? -28 * dt : (sameRiderSwitch ? -9.5 : -24) * dt)
     cam.position.lerp(desired, camLerp)
     look.lerp(target, lookLerp)
     cam.lookAt(look)
@@ -714,8 +762,13 @@ export async function createView(canvas) {
     setMode(v) {
       mode = v
       auto = v === 'Otomatis'
-      if (auto) mode = 'Kejar'
-      duelEnd = 0
+      if (auto) {
+        mode = 'Kejar'
+        autoView = 'Kejar'
+        autoBag = []
+        autoUntil = 0
+        autoEventCool = 0
+      }
       lastCamera = ''
     },
     setGraphics(next) {

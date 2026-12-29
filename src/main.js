@@ -663,9 +663,10 @@ function projectTags(riders, models, cam, w, yMin, yMax, keyPrefix, activeFocus,
     if (!m?.root.visible || mode === 'Finis' || race.phase === 'podium') continue
     const t = m.tag.clone().project(cam)
     if (t.z > 1 || t.z < 0 || Math.abs(t.x) > 0.91 || Math.abs(t.y) > 0.84) continue
-    const x = (t.x + 1) * 0.5 * w,
+    const rawX = (t.x + 1) * 0.5 * w,
       y = projY(t.y),
-      isFocus = p.id === ref.id
+      isFocus = p.id === ref.id,
+      x = Math.min(w - (isFocus ? 96 : 78), Math.max(isFocus ? 96 : 78, rawX))
     if (mode === 'POV' && isFocus) continue
     if (y < yMin + 12 || y > yMax - 6) continue
     const coveredByHud = blockRects.some((b) => x + 76 > b.l && x - 76 < b.r && y > b.t && y - 34 < b.b)
@@ -896,8 +897,9 @@ function tick(ms) {
     monitor()
     stats = ms
   }
-  const poses = paused ? null : motion.sample(race, dt, shared ? 0.048 : DT)
+  const poses = paused ? null : motion.sample(race, dt, shared ? 0.052 : 0.032)
   const image = view.draw(race, paused ? 0 : dt, poses)
+  $('game').dataset.view = image.view
   labels(image)
   if (ms - lastHud >= 1000 / 30 || !lastHud) {
     lastHud = ms

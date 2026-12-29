@@ -632,7 +632,7 @@ export class Race {
       let bestScore = Infinity
       for (const x of candidates) {
         if (Math.abs(x) > 4.15) continue
-        let score = Math.abs(x - ideal) * 0.95 + Math.abs(x - (p.smoothGoal ?? p.side)) * 0.32
+        let score = Math.abs(x - ideal) * 0.95 + Math.abs(x - (p.smoothGoal ?? p.side)) * 0.35 - (Math.abs(x - p.goal) < 0.05 ? 0.08 : 0)
         for (const o of nearby) {
           const diff = o.d - p.d
           if (diff < -1.2 || diff > 8.5) continue
@@ -658,15 +658,15 @@ export class Race {
     // Smooth speed curve: 100 km/h (or active NOS max) on straights; realistic corner acceleration below fullspeed.
     const lineHelp = p.side * bendNow > 0 ? 0.88 : 1.04
     const rawCurv =
-      Math.max(Math.abs(bendNow), Math.abs(bendAhead) * 0.88, Math.abs(bendEntry) * 0.48) * lineHelp
-    const cornerBlend = ramp(Math.max(Math.abs(bendNow), Math.abs(bendAhead) * 0.85), 0.0035, 0.0075)
+      Math.max(Math.abs(bendNow), Math.abs(bendAhead) * 0.96, Math.abs(bendEntry) * 0.72) * lineHelp
+    const cornerBlend = ramp(Math.max(Math.abs(bendNow), Math.abs(bendAhead) * 0.92), 0.003, 0.0068)
     const effCurv = rawCurv / (1 + rawCurv * 1.65)
     const grip = (10.2 + (g ? g.torque * (1 - cornerStrength * 0.55) * 3.1 : 0)) * (1 - wet * 0.14)
     const cornerCap = Math.min(limit * 0.84, Math.sqrt(grip / Math.max(0.006, effCurv)))
     limit = limit * (1 - cornerBlend) + Math.min(limit, cornerCap) * cornerBlend
 
     const ratio = clamp(p.speed / (BASE_SPEED / 3.6), 0, 1.4)
-    const turnFrac = ramp(Math.max(Math.abs(bendNow), Math.abs(bendAhead) * 0.72), 0.0045, 0.036)
+    const turnFrac = ramp(Math.max(Math.abs(bendNow), Math.abs(bendAhead) * 0.78), 0.004, 0.036)
     const throttle = 1 - turnFrac * 0.48
     const accel =
       (9.4 / (1 + 0.65 * ratio * ratio)) * throttle * (1 + torque * 2.6) +
@@ -688,7 +688,7 @@ export class Race {
     // Distance is measured at the leading tip of the front tyre.
     const ds = (p.speed * DT) / clamp(1 - p.side * bendNow, 0.72, 1.28)
     p.d += ds
-    if (Math.abs(bend(p.d)) >= 0.0075) p.speed = Math.min(p.speed, limit * 1.03)
+    if (Math.abs(bend(p.d)) >= 0.0075 && p.speed > limit * 1.02) p.speed += (limit * 1.02 - p.speed) * 0.45
 
     // Online racing-line reinforcement as rider clears each track sector & lap
     if (p.d > 0) {
