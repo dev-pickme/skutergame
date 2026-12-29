@@ -96,6 +96,7 @@ export class Studio {
       race: { phase, round, demo, voting, time, elapsed, now, arena, laps, endDistance, focusId, autoCamera: r.autoCamera, giftFocusId: r.giftFocusId, countdown, voteStage,
         first: r.first ?? null, replay: r.replay ?? null, riders: r.riders, wait: r.wait,
         lastWinner: r.lastWinner ?? null, topRank: r.topRank ?? null,
+        reigningChamp: r.reigningChamp ?? null, streakChampion: r.streakChampion ?? null,
         gifts: [...r.users.values()].filter(p => p.credits.length && !r.riders.includes(p) && !r.wait.includes(p)),
         counts: { lap: r.voteCounts('lap') },
       },

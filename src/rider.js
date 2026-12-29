@@ -90,12 +90,69 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
   })
   const tailLensMat = basic(new T.Color(0.75, 0.02, 0.02))
 
+  // Dynamic round digital speedometer canvas texture mapped onto right-bar `SpeedoDial`
+  const speedoCanvas = document.createElement('canvas')
+  speedoCanvas.width = 256
+  speedoCanvas.height = 256
+  const speedoCtx = speedoCanvas.getContext('2d')
+  const speedoTex = new T.CanvasTexture(speedoCanvas)
+  speedoTex.colorSpace = T.SRGBColorSpace
+  speedoTex.flipY = false
+  const speedoMat = new T.MeshBasicMaterial({ map: speedoTex, toneMapped: false })
+  let lastSpeedoKey = ''
+  const drawSpeedo = (kmh, nosActive, accent) => {
+    const k = `${kmh}|${nosActive ? accent : ''}`
+    if (k === lastSpeedoKey) return
+    lastSpeedoKey = k
+    const c = speedoCtx
+    c.clearRect(0, 0, 256, 256)
+    const gBg = c.createRadialGradient(128, 118, 18, 128, 128, 128)
+    gBg.addColorStop(0, '#121c2c')
+    gBg.addColorStop(1, '#06090f')
+    c.fillStyle = gBg
+    c.beginPath()
+    c.arc(128, 128, 126, 0, Math.PI * 2)
+    c.fill()
+    // Outer bezel track
+    c.lineWidth = 14
+    c.strokeStyle = '#1d293a'
+    c.beginPath()
+    c.arc(128, 128, 108, Math.PI * 0.78, Math.PI * 2.22)
+    c.stroke()
+    // Active speed arc (green -> purple/NOS color)
+    const pct = clamp(kmh / 120, 0, 1)
+    if (pct > 0.005) {
+      c.strokeStyle = nosActive ? accent : kmh >= 88 ? '#835FE8' : '#37BD6B'
+      c.lineCap = 'round'
+      c.beginPath()
+      c.arc(128, 128, 108, Math.PI * 0.78, Math.PI * (0.78 + 1.44 * pct))
+      c.stroke()
+    }
+    if (nosActive) {
+      c.fillStyle = accent
+      c.font = 'italic 900 22px Barlow, Arial, sans-serif'
+      c.textAlign = 'center'
+      c.fillText('NOS ON', 128, 66)
+    }
+    c.fillStyle = '#FEFFFF'
+    c.font = 'italic 900 84px Barlow, Arial, sans-serif'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.fillText(String(kmh), 128, 126)
+    c.fillStyle = nosActive ? accent : '#37BD6B'
+    c.font = '800 22px Barlow, Arial, sans-serif'
+    c.fillText('KM/H', 128, 184)
+    speedoTex.needsUpdate = true
+  }
+  drawSpeedo(0, false, color)
+
   const resolveMat = (mat) => {
     const n = mat?.name || ''
     if (n.startsWith('PlayerPaint')) return paintMat
     if (n.startsWith('CarbonFrame')) return carbonMat
     if (n.startsWith('AlloyMetal')) return alloyMat
     if (n.startsWith('TireRubber')) return rubberMat
+    if (n.startsWith('SpeedoDial')) return speedoMat
     if (n.startsWith('ScreenDark')) return screenMat
     if (n.startsWith('HeadGlass')) return headGlassMat
     if (n.startsWith('BrakeTailRed')) return tailLensMat
@@ -169,8 +226,8 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
   // Left & right deck channel + under-deck neon light strips (following player color & NOS boost)
   const neon = new Batch()
   for (const s of [-1, 1]) {
-    neon.add(g.neonStrip, white, V(s * 0.136, 0.180, 0.010))
-    neon.add(g.neonStrip, white, V(s * 0.126, 0.140, 0.010))
+    neon.add(g.neonStrip, white, V(s * 0.136, 0.177, 0.008))
+    neon.add(g.neonStrip, white, V(s * 0.126, 0.138, 0.008))
   }
   neon.build(sprung, strip, false, false)
 
@@ -213,7 +270,7 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
       blending: T.AdditiveBlending,
     }),
   )
-  halo.position.set(0, 0.392, -0.608 - steerZ)
+  halo.position.set(0, 0.395, -0.608 - steerZ)
   halo.scale.set(0.38, 0.28, 1)
   head.add(halo)
 
@@ -240,12 +297,14 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
   steerSprung.add(head)
 
   const dispose = () => {
+    speedoTex.dispose()
     for (const m of [
       paintMat,
       carbonMat,
       alloyMat,
       rubberMat,
       screenMat,
+      speedoMat,
       headGlassMat,
       tailLensMat,
       strip,
@@ -269,6 +328,7 @@ function buildScooterBody(sprung, unsprung, color, template, root) {
     lamp,
     tailLensMat,
     headGlassMat,
+    drawSpeedo,
     strip,
     light,
     pool,
@@ -307,6 +367,7 @@ export function createRider(scene, user, scooterTemplate, template) {
     lamp,
     tailLensMat,
     headGlassMat,
+    drawSpeedo,
     strip,
     light,
     pool,
@@ -398,6 +459,7 @@ export function createRider(scene, user, scooterTemplate, template) {
     tailLensMat.color.setRGB(braking && flash > 0.5 ? 3.2 : 0.72, 0.02, 0.02)
 
     strip.color.set(color).multiplyScalar(activeNos ? (cornerNos ? 1.45 : 1.85) : 1.1)
+    drawSpeedo(Math.round((p?.speed || 0) * 3.6), activeNos, activeNos ? gifts[p.nos].color : color)
     light.material.color.set(activeNos ? gifts[p.nos].color : color)
     light.material.opacity = activeNos ? (cornerNos ? 0.34 : 0.46) : 0.22
     root.updateMatrixWorld()
@@ -422,10 +484,10 @@ export function createRider(scene, user, scooterTemplate, template) {
 
   function povMount(eyeOut, lookOut, p) {
     root.updateMatrixWorld()
-    povEyeV.set(0, 1.38, -0.14).applyMatrix4(sprung.matrixWorld)
+    povEyeV.set(0, 1.41, -0.14).applyMatrix4(sprung.matrixWorld)
     povEyeV.y = Math.max(1.02, povEyeV.y)
     eyeOut.copy(povEyeV)
-    povDirV.set(0, 0.84, -4.6).applyMatrix4(sprung.matrixWorld)
+    povDirV.set(0, 0.88, -4.6).applyMatrix4(sprung.matrixWorld)
     const ahead = track((p?.d || 0) + 14, (p?.side || 0) + (p?.lean || 0) * 1.15)
     lookOut.set(ahead.x, 0.88, ahead.z).lerp(povDirV, 0.44)
   }

@@ -425,8 +425,16 @@ export function createRacer(template, color) {
         if (!joint) continue
         const axis = v(0, 0, side === 'Left' ? 1 : -1)
           .applyQuaternion(joint.getWorldQuaternion(new Quaternion()).invert())
-        fingers.push({ joint, axis, bind: joint.quaternion.clone(), angle: j === 1 ? 0.9 : 1.15 })
+        fingers.push({ joint, axis, bind: joint.quaternion.clone(), angle: j === 1 ? 0.95 : 1.18 })
       }
+    }
+    for (let j = 3; j >= 1; j--) {
+      const joint = bone(side + 'HandThumb' + j)
+      if (!joint) continue
+      const axis = v(s * 0.25, -0.88, 0.42)
+        .normalize()
+        .applyQuaternion(joint.getWorldQuaternion(new Quaternion()).invert())
+      fingers.push({ joint, axis, bind: joint.quaternion.clone(), angle: j === 1 ? 0.22 : 0.48 })
     }
     const armB = bone(side + 'Arm'),
       foreB = bone(side + 'ForeArm'),
@@ -442,7 +450,8 @@ export function createRacer(template, color) {
       hand: handB,
       footBind: footB.getWorldQuaternion(new Quaternion()),
       grip: new Quaternion()
-        .setFromAxisAngle(v(0, 1, 0), (s * Math.PI) / 2)
+        .setFromAxisAngle(v(1, 0, 0), -0.18)
+        .multiply(new Quaternion().setFromAxisAngle(v(0, 1, 0), (s * Math.PI) / 2 - s * 0.08))
         .multiply(handB.getWorldQuaternion(new Quaternion())),
       fingers,
       jArm: makeJoint(armB, -1.6, 1.6, -1.8, 1.8, -1.6, 1.6),
@@ -532,15 +541,17 @@ export function createRacer(template, color) {
           .premultiply(hips.quaternion)
           .invert()
           .multiply(footBind)
-        // Hands follow the turned handlebar grips around steering pivot z = -0.485 without needing torso tilt!
+        // Hands follow the turned handlebar grips around steering pivot z = -0.485 (palm center locked directly onto rubber grip)
         const armPole = v(
           s * mixNum(0.24, inside > 0.1 ? 0.94 : 0.44, cornerAmt),
           mixNum(-1.0, inside > 0.1 ? -0.58 : -0.26, cornerAmt),
           mixNum(0.18, inside > 0.1 ? 0.12 : 0.48, cornerAmt),
         )
-        const gx = s * 0.262 * cs + 0.103 * sn
-        const gz = -0.485 - s * 0.262 * sn + 0.103 * cs
-        arm(v(gx, 1.230, gz), armPole)
+        const wristLocalX = s * 0.266
+        const wristLocalZ = 0.160
+        const gx = wristLocalX * cs + wristLocalZ * sn
+        const gz = -0.485 - wristLocalX * sn + wristLocalZ * cs
+        arm(v(gx, 1.242, gz), armPole)
         hand.quaternion.copy(chainQuat(hand.parent, foreQ)).invert().multiply(steerRotQ).multiply(grip)
         for (const f of fingers) f.joint.quaternion.copy(f.bind).multiply(fingerQ.setFromAxisAngle(f.axis, f.angle))
       }

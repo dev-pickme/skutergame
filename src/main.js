@@ -834,12 +834,20 @@ function hud() {
   showVote($('vote'), race)
   if (dialog.open) updateCommentOptions()
   const gridRemain = Math.max(0, Math.ceil(GRID_SECONDS - race.elapsed))
+  const idleLast = race.lastWinner
+    ? `<span class="champ-who"><i style="--color:${race.lastWinner.color}"></i><b>${escape(race.lastWinner.name)}</b><em>${formatTime(race.lastWinner.finish)}</em></span>`
+    : `<span class="champ-empty">Belum ada juara</span>`
+  const streakChamp = race.streakChampion
+  const idleStreak = streakChamp
+    ? `<span class="champ-who"><i style="--color:${streakChamp.color}"></i><b>${escape(streakChamp.name)}</b><em>${streakChamp.streak}× berturut-turut</em></span>`
+    : `<span class="champ-empty">Belum ada rekor</span>`
+  const idleMarkup = `<div class="idle-card"><img class="idle-logo" src="./logo-wordmark.png" alt="Skuterran"><div class="idle-cta">Ketik <b>!akubang</b> untuk ikut balapan</div><div class="idle-champs"><div class="champ-card"><small>LAST CHAMPION</small>${idleLast}</div><div class="champ-card streak"><small>CHAMPION MENANG BERTURUT-TURUT</small>${idleStreak}</div></div></div>`
   panel(
     'info',
     phase === 'grid'
       ? `Grid <b>${race.riders.length}/16</b> · ${race.voting ? 'vote' : 'mulai'} dalam <b>${gridRemain} dtk</b> <button>${race.voting ? 'Lanjut vote' : 'Mulai sekarang'}</button>`
       : phase === 'idle'
-        ? 'Ketik <b>!akubang</b> untuk ikut balapan'
+        ? idleMarkup
         : race.replay
           ? 'Putar ulang · Finis'
           : '',

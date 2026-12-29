@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Race, HZ, gifts, END, GRID_SECONDS, formatTime, trainTrackLine } from '../src/race.js'
-import { Studio } from '../src/session.js'
+import { Studio, applySnapshot } from '../src/session.js'
 import { track, LAP, bend, setArena, getArena, arenaLap, arenaIds } from '../src/track.js'
 let seq = 0
 function send(r, id = 1, type = 'comment', details = {}) {
@@ -430,4 +430,68 @@ test('AI pre-trains racing line, continuously learns faster sectors, and session
   assert.equal(r.phase, 'grid')
   assert.equal(r.lastWinner.id, a.id)
   assert.equal(r.topRank.wins, 1)
+})
+
+test('Post-podium idle records Last Champion and consecutive win-streak champion', () => {
+  const r = new Race(false)
+  send(r, 10)
+  send(r, 11)
+  r.start()
+  steps(r, HZ * 4)
+  let [p1, p2] = r.riders
+  // Round 1: p1 wins
+  Object.assign(p1, { d: END - 0.1, speed: 24, check: 9 })
+  steps(r, 12)
+  Object.assign(p2, { d: END - 0.1, speed: 24, check: 9 })
+  steps(r, 12)
+  assert.equal(r.phase, 'podium')
+  assert.equal(r.reigningChamp.streak, 1)
+  assert.equal(r.streakChampion.id, p1.id)
+  assert.equal(r.streakChampion.streak, 1)
+  // After podium with no waiting players, transitions cleanly back to idle preserving lastWinner & streakChampion
+  steps(r, HZ * 8 + 1)
+  assert.equal(r.phase, 'idle')
+  assert.equal(r.lastWinner.id, p1.id)
+  assert.equal(r.streakChampion.id, p1.id)
+  assert.equal(r.streakChampion.streak, 1)
+
+  // Round 2: p1 wins consecutively again -> streak increments to 2
+  send(r, 10)
+  send(r, 11)
+  r.start()
+  steps(r, HZ * 4)
+  ;[p1, p2] = r.riders
+  Object.assign(p1, { d: END - 0.1, speed: 24, check: 9 })
+  steps(r, 12)
+  Object.assign(p2, { d: END - 0.1, speed: 24, check: 9 })
+  steps(r, 12)
+  assert.equal(r.reigningChamp.streak, 2)
+  assert.equal(r.streakChampion.streak, 2)
+
+  // Round 3: p2 breaks p1's streak -> lastWinner is p2, while streakChampion preserves p1's 2x streak record
+  steps(r, HZ * 8 + 1)
+  send(r, 10)
+  send(r, 11)
+  r.start()
+  steps(r, HZ * 4)
+  ;[p1, p2] = r.riders
+  Object.assign(p2, { d: END - 0.1, speed: 24, check: 9 })
+  steps(r, 12)
+  Object.assign(p1, { d: END - 0.1, speed: 24, check: 9 })
+  steps(r, 12)
+  assert.equal(r.lastWinner.id, p2.id)
+  assert.equal(r.reigningChamp.id, p2.id)
+  assert.equal(r.reigningChamp.streak, 1)
+  assert.equal(r.streakChampion.id, p1.id)
+  assert.equal(r.streakChampion.streak, 2)
+
+  // Studio snapshot + applySnapshot preserves lastWinner & streakChampion for /admin and /overlay
+  const s = new Studio(false)
+  Object.assign(s.race, { lastWinner: r.lastWinner, reigningChamp: r.reigningChamp, streakChampion: r.streakChampion })
+  const snap = s.snapshot(1)
+  const target = new Race(false)
+  applySnapshot(target, snap.race)
+  assert.equal(target.lastWinner.id, p2.id)
+  assert.equal(target.streakChampion.id, p1.id)
+  assert.equal(target.streakChampion.streak, 2)
 })

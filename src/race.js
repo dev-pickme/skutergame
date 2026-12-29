@@ -162,6 +162,8 @@ export class Race {
     this.laps = 2
     this.endDistance = END
     this.lastWinner = null
+    this.reigningChamp = null
+    this.streakChampion = null
     this.records = new Map()
     this.topRank = null
     const baseTrain = trainTrackLine(this.arena)
@@ -272,6 +274,19 @@ export class Race {
           finish: champ.finish,
           round: Math.max(1, this.round),
         }
+        const curStreak = this.reigningChamp?.id === champ.id ? this.reigningChamp.streak + 1 : 1
+        this.reigningChamp = {
+          id: champ.id,
+          name: champ.name,
+          number: champ.number,
+          color: champ.color,
+          finish: champ.finish,
+          round: Math.max(1, this.round),
+          streak: curStreak,
+        }
+        if (!this.streakChampion || curStreak >= this.streakChampion.streak) {
+          this.streakChampion = { ...this.reigningChamp }
+        }
       }
       for (const [rankIdx, q] of this.order.entries()) {
         if (q.finish == null) continue
@@ -282,6 +297,8 @@ export class Race {
           color: q.color,
           wins: 0,
           podiums: 0,
+          streak: 0,
+          bestStreak: 0,
           bestRank: Infinity,
           bestTime: Infinity,
           races: 0,
@@ -289,7 +306,13 @@ export class Race {
         rec.name = q.name
         rec.color = q.color
         rec.number = q.number
-        if (rankIdx === 0) rec.wins++
+        if (rankIdx === 0) {
+          rec.wins++
+          rec.streak = this.reigningChamp?.id === q.id ? this.reigningChamp.streak : 1
+          rec.bestStreak = Math.max(rec.bestStreak || 0, rec.streak)
+        } else {
+          rec.streak = 0
+        }
         if (rankIdx < 3) rec.podiums++
         rec.bestRank = Math.min(rec.bestRank, rankIdx + 1)
         rec.bestTime = Math.min(rec.bestTime, q.finish)

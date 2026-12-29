@@ -1,212 +1,334 @@
-"""Build the 1:1 Nanrobot-style dual C-suspension racing scooter in Blender and export public/scooter.glb.
-
-Run cleanly from repo root:
-  D:/Blender/blender.exe -b --factory-startup --python-exit-code 1 -P blender/build_scooter.py
 """
-from math import cos, pi, sin, atan2
-from pathlib import Path
-import bmesh
-import bpy
-from mathutils import Matrix, Vector
+Generate the 1:1 Nanrobot-style 3D electric scooter in Blender 5.3.1 and export `public/scooter.glb`.
 
-ROOT = Path(__file__).resolve().parents[1]
+Articulated nodes exported (with game-axis Y-up alignment: X=right, Y=up, -Z=forward):
+  - `ChassisSprung` : Octagonal chamfered deck, twin goose-neck plates, headtube block, kicktail, rear coilovers
+  - `SteerSprung`   : Folding clamp collar (`PlayerPaint`), raked stem, gull-wing bar, grips, levers, UV-mapped `SpeedoDial`, finned headlight
+  - `FrontSwingarm` : Sculpted front C-swingarms (`PlayerPaint`), exposed front coilover shock, ducktail fender, caliper
+  - `RearSwingarm`  : Sculpted rear C-swingarms (`PlayerPaint`), curved rear mudguard (`spakbor belakang`), stay rods, caliper, taillight (`BrakeTailRed`)
+  - `FrontWheel`    : Rounded pneumatic tire, matte-black split hub motor, alloy rim lip, 8 perimeter bolts, left rotor
+  - `RearWheel`     : Rounded pneumatic tire, matte-black split hub motor, alloy rim lip, 8 perimeter bolts, left rotor
+
+Coordinate mapping:
+  Game (gx, gy, gz)  --->  Blender (gx, -gz, gy)
+  With glTF `export_yup=True`, Blender re-emits exact game (gx, gy, gz).
+"""
+
+import bpy
+import bmesh
+from math import sin, cos, pi
+from mathutils import Vector, Matrix, Euler
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
 BLEND_OUT = ROOT / 'blender' / 'scooter_v2.blend'
 GLB_OUT = ROOT / 'public' / 'scooter.glb'
 
 
-def G(x, y, z):
-    """Convert game coordinates (+X right, +Y up, -Z forward) to Blender coords (+X, -Z, +Y)."""
-    return Vector((x, -z, y))
+def G(gx, gy, gz):
+    """Game (X right, Y up, Z back) -> Blender (X right, Y forward=-gz, Z up=gy)."""
+    return Vector((gx, -gz, gy))
 
 
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def make_materials():
-    specs = [
-        ('PlayerPaint', (0.36, 0.72, 0.48), 0.25, 0.34),
-        ('CarbonFrame', (0.045, 0.052, 0.065), 0.35, 0.44),
-        ('AlloyMetal', (0.58, 0.63, 0.70), 0.85, 0.24),
-        ('TireRubber', (0.025, 0.028, 0.034), 0.0, 0.82),
-        ('HeadGlass', (0.85, 0.92, 1.0), 0.1, 0.08),
-        ('ScreenDark', (0.02, 0.03, 0.05), 0.1, 0.15),
-        ('BrakeTailRed', (0.72, 0.04, 0.04), 0.1, 0.25),
-    ]
-    mats = {}
-    for name, color, metallic, rough in specs:
-        m = bpy.data.materials.new(name)
-        m.use_nodes = True
-        bsdf = m.node_tree.nodes.get('Principled BSDF')
-        bsdf.inputs['Base Color'].default_value = (*color, 1.0)
+def ensure_mat(name, base_color, roughness=0.4, metallic=0.1, emission=None, emission_strength=0.0):
+    m = bpy.data.materials.new(name=name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    if bsdf:
+        bsdf.inputs['Base Color'].default_value = (*base_color, 1.0)
+        bsdf.inputs['Roughness'].default_value = roughness
         bsdf.inputs['Metallic'].default_value = metallic
-        bsdf.inputs['Roughness'].default_value = rough
-        mats[name] = m
-    return mats
+        if emission is not None and 'Emission Color' in bsdf.inputs:
+            bsdf.inputs['Emission Color'].default_value = (*emission, 1.0)
+            bsdf.inputs['Emission Strength'].default_value = emission_strength
+    return m
 
 
-def smooth_all(obj):
-    if obj.type != 'MESH' or not obj.data.polygons:
-        return
-    obj.data.polygons.foreach_set('use_smooth', [True] * len(obj.data.polygons))
+def make_materials():
+    return {
+        'PlayerPaint': ensure_mat('PlayerPaint', (0.45, 0.72, 0.50), roughness=0.34, metallic=0.38),
+        'CarbonFrame': ensure_mat('CarbonFrame', (0.048, 0.052, 0.065), roughness=0.42, metallic=0.34),
+        'AlloyMetal': ensure_mat('AlloyMetal', (0.68, 0.72, 0.77), roughness=0.22, metallic=0.88),
+        'TireRubber': ensure_mat('TireRubber', (0.025, 0.028, 0.036), roughness=0.86, metallic=0.02),
+        'HeadGlass': ensure_mat('HeadGlass', (0.85, 0.91, 1.0), roughness=0.08, metallic=0.1, emission=(0.85, 0.92, 1.0), emission_strength=0.4),
+        'SpeedoDial': ensure_mat('SpeedoDial', (0.03, 0.08, 0.14), roughness=0.12, metallic=0.15, emission=(0.15, 0.65, 0.55), emission_strength=0.8),
+        'BrakeTailRed': ensure_mat('BrakeTailRed', (0.72, 0.03, 0.03), roughness=0.22, metallic=0.1, emission=(0.75, 0.02, 0.02), emission_strength=0.8),
+    }
+
+
+def add_uv_layer(bm):
+    return bm.loops.layers.uv.verify()
 
 
 def new_mesh_obj(name, bm, mat, col):
+    add_uv_layer(bm)
     mesh = bpy.data.meshes.new(name)
-    bm.normal_update()
     bm.to_mesh(mesh)
     bm.free()
     obj = bpy.data.objects.new(name, mesh)
     col.objects.link(obj)
     obj.data.materials.append(mat)
-    smooth_all(obj)
+    for p in obj.data.polygons:
+        p.use_smooth = True
     return obj
 
 
 def add_bevel(obj, width=0.004, segments=2):
-    mod = obj.modifiers.new('Bevel', 'BEVEL')
+    mod = obj.modifiers.new(name='Bevel', type='BEVEL')
     mod.width = width
     mod.segments = segments
     mod.limit_method = 'ANGLE'
     mod.angle_limit = 0.52
-    return mod
+    mod.use_clamp_overlap = True
 
 
-def make_box(name, size, center_g, mat, col, bevel=0.005, rot_euler=(0, 0, 0)):
-    sx, sy, sz = size
+def make_box(name, size_g, center_g, mat, col, bevel=0.004, rot_euler=(0.0, 0.0, 0.0)):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=(sx, sz, sy), verts=bm.verts)
+    sx, sy, sz = size_g
+    rot_m = Euler((-rot_euler[0], -rot_euler[2], rot_euler[1]), 'XYZ').to_matrix().to_4x4()
+    ctr = G(*center_g)
+    for v in bm.verts:
+        p = Vector((v.co.x * sx, v.co.y * sz, v.co.z * sy))
+        v.co = (rot_m @ p) + ctr
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = new_mesh_obj(name, bm, mat, col)
-    obj.location = G(*center_g)
-    obj.rotation_euler = rot_euler
     if bevel > 0:
         add_bevel(obj, bevel, 2)
     return obj
 
 
-def make_cyl_pts(name, p1_g, p2_g, r1, r2, mat, col, segs=18, caps=True):
-    p1 = G(*p1_g)
-    p2 = G(*p2_g)
-    delta = p2 - p1
-    length = delta.length
-    mid = (p1 + p2) * 0.5
-    rot = delta.normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4()
+def make_oct_plate(name, w, h, length, ch_x, ch_z, center_g, mat, col, bevel=0.006):
+    """Chamfered octagonal horizontal deck plate matching top-view reference shape."""
     bm = bmesh.new()
-    bmesh.ops.create_cone(
-        bm,
-        cap_ends=caps,
-        cap_tris=False,
-        segments=segs,
-        radius1=r1,
-        radius2=r2,
-        depth=length,
-    )
-    obj = new_mesh_obj(name, bm, mat, col)
-    obj.location = mid
-    obj.rotation_euler = rot.to_euler()
-    return obj
-
-
-def make_curve_tube(name, pts_g, radius, mat, col, bevel_res=2, order_u=4, res_u=8):
-    curve = bpy.data.curves.new(name + '_crv', 'CURVE')
-    curve.dimensions = '3D'
-    curve.bevel_depth = radius
-    curve.bevel_resolution = bevel_res
-    curve.resolution_u = res_u
-    curve.use_fill_caps = True
-    spline = curve.splines.new('NURBS')
-    spline.points.add(len(pts_g) - 1)
-    for i, pg in enumerate(pts_g):
-        bx, by, bz = G(*pg)
-        spline.points[i].co = (bx, by, bz, 1.0)
-    spline.use_endpoint_u = True
-    spline.order_u = min(order_u, len(pts_g))
-    crv_obj = bpy.data.objects.new(name + '_crvobj', curve)
-    col.objects.link(crv_obj)
-    deps = bpy.context.evaluated_depsgraph_get()
-    eval_obj = crv_obj.evaluated_get(deps)
-    mesh = bpy.data.meshes.new_from_object(eval_obj)
-    bpy.data.objects.remove(crv_obj, do_unlink=True)
-    bpy.data.curves.remove(curve)
-    obj = bpy.data.objects.new(name, mesh)
-    col.objects.link(obj)
-    obj.data.materials.append(mat)
-    smooth_all(obj)
-    return obj
-
-
-def make_coil_spring(name, p1_g, p2_g, coil_r, wire_r, turns, mat, col):
-    p1 = Vector(p1_g)
-    p2 = Vector(p2_g)
-    axis = (p2 - p1)
-    length = axis.length
-    n_dir = axis.normalized()
-    ref = Vector((1, 0, 0)) if abs(n_dir.x) < 0.8 else Vector((0, 1, 0))
-    u = n_dir.cross(ref).normalized()
-    v = n_dir.cross(u).normalized()
-    pts = []
-    steps = turns * 9
-    for i in range(steps + 1):
-        t = i / steps
-        ang = t * turns * 2 * pi
-        pos = p1 + n_dir * (t * length) + u * (cos(ang) * coil_r) + v * (sin(ang) * coil_r)
-        pts.append((pos.x, pos.y, pos.z))
-    return make_curve_tube(name, pts, wire_r, mat, col, bevel_res=1, order_u=3, res_u=3)
-
-
-def make_swingarm_c_arm(name, x_center, width_x, p_top_yz, p_ax_yz, r_top, r_ax, mat, col):
-    """Build sculpted tapered C-swingarm shroud with chamfered recessed cheek like the reference scooter."""
-    y_t, z_t = p_top_yz
-    y_a, z_a = p_ax_yz
-    dy = y_a - y_t
-    dz = z_a - z_t
-    length = (dy * dy + dz * dz) ** 0.5
-    ang = atan2(dz, dy)  # rotation around game X axis in Blender: lets use explicit 2D contour extrusion cleanly!
-    bm = bmesh.new()
-    # Create tapered stadium contour in YZ plane (Y=height, Z=forward) -> Blender (Y=-Z, Z=Y)
-    ny = -dz / length
-    nz = dy / length
-    pts_2d = []
-    # Arc around top pivot
-    for i in range(13):
-        a = ang + pi * 0.5 + (pi * i / 12)
-        pts_2d.append((y_t + cos(a) * r_top, z_t + sin(a) * r_top))
-    # Arc around axle
-    for i in range(13):
-        a = ang - pi * 0.5 + (pi * i / 12)
-        pts_2d.append((y_a + cos(a) * r_ax, z_a + sin(a) * r_ax))
-
-    hx = width_x * 0.5
-    verts_l = [bm.verts.new(G(x_center - hx, py, pz)) for (py, pz) in pts_2d]
-    verts_r = [bm.verts.new(G(x_center + hx, py, pz)) for (py, pz) in pts_2d]
-    n = len(pts_2d)
-    bm.faces.new(verts_l[::-1])
-    bm.faces.new(verts_r)
+    hw, hl = w * 0.5, length * 0.5
+    pts = [
+        (-hw + ch_x, -hl),
+        (+hw - ch_x, -hl),
+        (+hw, -hl + ch_z),
+        (+hw, +hl - ch_z),
+        (+hw - ch_x, +hl),
+        (-hw + ch_x, +hl),
+        (-hw, +hl - ch_z),
+        (-hw, -hl + ch_z),
+    ]
+    cx, cy, cz = center_g
+    top = [bm.verts.new(G(cx + px, cy + h * 0.5, cz + pz)) for px, pz in pts]
+    bot = [bm.verts.new(G(cx + px, cy - h * 0.5, cz + pz)) for px, pz in pts]
+    bm.faces.new(top[::-1])
+    bm.faces.new(bot)
+    n = len(pts)
     for i in range(n):
         j = (i + 1) % n
-        bm.faces.new((verts_l[i], verts_l[j], verts_r[j], verts_r[i]))
+        bm.faces.new((top[i], bot[i], bot[j], top[j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = new_mesh_obj(name, bm, mat, col)
-    add_bevel(obj, 0.0085, 3)
+    if bevel > 0:
+        add_bevel(obj, bevel, 2)
     return obj
 
 
-def make_arch_fender(name, center_g, inner_r, outer_r, width, a_start, a_end, segs, mat, col):
-    """Solid arched mudguard in YZ plane; angles: 0=top(+Y), +PI/2=rear(+Z), -PI/2=front(-Z)."""
-    cx, cy, cz = center_g
+def make_cyl_pts(name, p0_g, p1_g, r0, r1, mat, col, segs=18, cap=True):
+    a = G(*p0_g)
+    b = G(*p1_g)
+    d = b - a
+    length = d.length
+    if length < 1e-6:
+        length = 1e-6
+    mid = (a + b) * 0.5
     bm = bmesh.new()
-    hx = width * 0.5
-    outer_pts = [(cy + cos(a) * outer_r, cz + sin(a) * outer_r) for a in [a_start + (a_end - a_start) * i / segs for i in range(segs + 1)]]
-    inner_pts = [(cy + cos(a) * inner_r, cz + sin(a) * inner_r) for a in [a_end - (a_end - a_start) * i / segs for i in range(segs + 1)]]
-    ring = outer_pts + inner_pts
-    vl = [bm.verts.new(G(cx - hx, py, pz)) for (py, pz) in ring]
-    vr = [bm.verts.new(G(cx + hx, py, pz)) for (py, pz) in ring]
-    n = len(ring)
-    # Build quads segment by segment along arch for clean manifold topology
+    bmesh.ops.create_cone(bm, cap_ends=cap, cap_tris=False, segments=segs, radius1=r0, radius2=r1, depth=length)
+    q = d.normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    bmesh.ops.transform(bm, matrix=Matrix.Translation(mid) @ q, verts=bm.verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = new_mesh_obj(name, bm, mat, col)
+    return obj
+
+
+def make_curve_tube(name, pts_g, radius, mat, col, ring_segs=12, bevel_res=2, flat_x=1.0, flat_y=1.0):
+    """Smooth elliptical/round extruded tube through game-coord points with optional oval cross-section."""
+    pts = [G(*p) for p in pts_g]
+    sub = []
+    steps = max(1, (len(pts) - 1) * bevel_res * 2)
+    for i in range(steps + 1):
+        t = (i / steps) * (len(pts) - 1)
+        idx = min(len(pts) - 2, int(t))
+        u = t - idx
+        p0 = pts[max(0, idx - 1)]
+        p1 = pts[idx]
+        p2 = pts[idx + 1]
+        p3 = pts[min(len(pts) - 1, idx + 2)]
+        u2, u3 = u * u, u * u * u
+        p = 0.5 * (
+            (2.0 * p1)
+            + (-p0 + p2) * u
+            + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u2
+            + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u3
+        )
+        sub.append(p)
+
+    bm = bmesh.new()
+    rings = []
+    prev_n = None
+    for i, p in enumerate(sub):
+        if i == 0:
+            tan = (sub[1] - sub[0]).normalized()
+        elif i == len(sub) - 1:
+            tan = (sub[-1] - sub[-2]).normalized()
+        else:
+            tan = (sub[i + 1] - sub[i - 1]).normalized()
+        if prev_n is None:
+            up = Vector((1, 0, 0)) if abs(tan.x) < 0.8 else Vector((0, 0, 1))
+            norm = up.cross(tan).normalized()
+        else:
+            norm = (prev_n - tan * prev_n.dot(tan)).normalized()
+        binorm = tan.cross(norm).normalized()
+        prev_n = norm
+        ring = []
+        for s in range(ring_segs):
+            ang = (s / ring_segs) * 2 * pi
+            off = norm * (cos(ang) * radius * flat_x) + binorm * (sin(ang) * radius * flat_y)
+            ring.append(bm.verts.new(p + off))
+        rings.append(ring)
+
+    for i in range(len(rings) - 1):
+        for s in range(ring_segs):
+            s2 = (s + 1) % ring_segs
+            bm.faces.new((rings[i][s], rings[i + 1][s], rings[i + 1][s2], rings[i][s2]))
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return new_mesh_obj(name, bm, mat, col)
+
+
+def make_coil_spring(name, p0_g, p1_g, coil_r=0.021, wire_r=0.0052, turns=5, mat=None, col=None):
+    a = Vector(p0_g)
+    b = Vector(p1_g)
+    axis = b - a
+    length = axis.length
+    u = axis.normalized()
+    perp1 = Vector((1, 0, 0)) if abs(u.x) < 0.8 else Vector((0, 1, 0))
+    n1 = u.cross(perp1).normalized()
+    n2 = u.cross(n1).normalized()
+    pts_g = []
+    samples = turns * 10
+    for i in range(samples + 1):
+        t = i / samples
+        ang = t * turns * 2 * pi
+        pt = a + u * (t * length) + n1 * (cos(ang) * coil_r) + n2 * (sin(ang) * coil_r)
+        pts_g.append((pt.x, pt.y, pt.z))
+    return make_curve_tube(name, pts_g, wire_r, mat, col, ring_segs=8, bevel_res=1)
+
+
+def make_nanrobot_c_arm(name, x_center, thickness, upper_yz, axle_yz, r_upper, r_axle, is_front, mat, col, alt_mat):
+    """Build 1:1 Nanrobot sculpted stepped-armor C-suspension arm with outer recessed pocket & twin upper pivot bolts."""
+    bm = bmesh.new()
+    uy, uz = upper_yz
+    ay, az = axle_yz
+    p_u = Vector((uz, uy))
+    p_a = Vector((az, ay))
+    dv = p_a - p_u
+    length = dv.length
+    dir2 = dv.normalized()
+    nrm2 = Vector((-dir2.y, dir2.x))
+    s_dir = 1 if is_front else -1
+
+    # Perimeter outline: evenly sampled tangent-continuous convex oval shoulder + tapered side rails + axle boss
+    pts = []
+    n_arc = 12
+    for i in range(n_arc + 1):
+        a = pi * 0.50 + pi * (i / n_arc)
+        loc = p_u + dir2 * (cos(a) * r_upper) + nrm2 * (sin(a) * r_upper)
+        pts.append(loc)
+    for t_side in (0.20, 0.45, 0.70, 0.88):
+        r_side = r_upper + (r_axle - r_upper) * t_side
+        pts.append(p_u.lerp(p_a, t_side) - nrm2 * r_side)
+    for i in range(n_arc + 1):
+        a = -pi * 0.50 + pi * (i / n_arc)
+        loc = p_a + dir2 * (cos(a) * r_axle) + nrm2 * (sin(a) * r_axle)
+        pts.append(loc)
+    for t_side in (0.88, 0.70, 0.45, 0.20):
+        r_side = r_upper + (r_axle - r_upper) * t_side
+        pts.append(p_u.lerp(p_a, t_side) + nrm2 * r_side)
+
+    ht = thickness * 0.5
+    # Create stepped chamfered outer & inner cap inset directly in bmesh (zero bevel-modifier spikes!)
+    bevel_d = 0.0045
+    bevel_in = 0.91
+    c_mid = (p_u + p_a) * 0.5
+    vl_in = [bm.verts.new(G(x_center - ht, pt.y, pt.x)) for pt in pts]
+    vr_in = [bm.verts.new(G(x_center + ht, pt.y, pt.x)) for pt in pts]
+    vl_cap = [bm.verts.new(G(x_center - ht - bevel_d, c_mid.y + (pt.y - c_mid.y) * bevel_in, c_mid.x + (pt.x - c_mid.x) * bevel_in)) for pt in pts]
+    vr_cap = [bm.verts.new(G(x_center + ht + bevel_d, c_mid.y + (pt.y - c_mid.y) * bevel_in, c_mid.x + (pt.x - c_mid.x) * bevel_in)) for pt in pts]
+    bm.faces.new(vl_cap[::-1])
+    bm.faces.new(vr_cap)
+    n = len(pts)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((vl_cap[i], vl_in[i], vl_in[j], vl_cap[j]))
+        bm.faces.new((vl_in[i], vr_in[i], vr_in[j], vl_in[j]))
+        bm.faces.new((vr_in[i], vr_cap[i], vr_cap[j], vr_in[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    arm_obj = new_mesh_obj(name, bm, mat, col)
+
+    parts = [arm_obj]
+    # Stepped outer armor cheek rib + twin upper inset pivot screws (matches Image 1 & 5 surface detailing)
+    side_sign = 1 if x_center > 0 else -1
+    ox = x_center + side_sign * (ht + 0.002)
+    rib_p0 = p_u + dir2 * 0.025
+    rib_p1 = p_a - dir2 * 0.028
+    parts.append(make_cyl_pts(
+        f'{name}_PocketRib',
+        (ox - side_sign * 0.001, rib_p0.y, rib_p0.x),
+        (ox - side_sign * 0.001, rib_p1.y, rib_p1.x),
+        r_upper * 0.36,
+        r_axle * 0.38,
+        mat,
+        col,
+        10,
+    ))
+    # Two dark recessed pivot bolts on upper shoulder
+    b_off1 = p_u - dir2 * 0.010 + nrm2 * 0.012
+    b_off2 = p_u + dir2 * 0.014 - nrm2 * 0.014
+    for bi, bp in enumerate((b_off1, b_off2)):
+        parts.append(make_cyl_pts(
+            f'{name}_ShoulderBolt{bi}',
+            (x_center - ht - 0.002, bp.y, bp.x),
+            (x_center + ht + 0.002, bp.y, bp.x),
+            0.0072,
+            0.0072,
+            alt_mat,
+            col,
+            10,
+        ))
+    return parts
+
+
+def make_arch_fender(name, axle_g, inner_r, outer_r, width, ang0, ang1, segs, mat, col):
+    cx, cy, cz = axle_g
+    bm = bmesh.new()
     m = segs + 1
+    out_pts = []
+    in_pts = []
+    for i in range(m):
+        a = ang0 + (ang1 - ang0) * (i / segs)
+        oy = cy + cos(a) * outer_r
+        oz = cz + sin(a) * outer_r
+        iy = cy + cos(a) * inner_r
+        iz = cz + sin(a) * inner_r
+        out_pts.append((oy, oz))
+        in_pts.append((iy, iz))
+    all_pts = out_pts + in_pts[::-1]
+    hw = width * 0.5
+    vl = [bm.verts.new(G(cx - hw, py, pz)) for py, pz in all_pts]
+    vr = [bm.verts.new(G(cx + hw, py, pz)) for py, pz in all_pts]
+    bm.faces.new(vl[::-1])
+    bm.faces.new(vr)
     for i in range(m - 1):
-        # outer index i, i+1; matching inner index (2*m - 1 - i), (2*m - 2 - i)
         o0, o1 = i, i + 1
         i0, i1 = 2 * m - 1 - i, 2 * m - 2 - i
         bm.faces.new((vl[o0], vl[o1], vl[i1], vl[i0]))
@@ -217,63 +339,61 @@ def make_arch_fender(name, center_g, inner_r, outer_r, width, a_start, a_end, se
     bm.faces.new((vl[m - 1], vr[m - 1], vr[m], vl[m]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = new_mesh_obj(name, bm, mat, col)
-    add_bevel(obj, 0.003, 2)
+    add_bevel(obj, 0.0018, 2)
     return obj
 
 
-def make_kicktail(name, mat, col):
-    """Swept matte rear footrest spoiler angled at ~32 deg like image 5."""
+def make_uv_speedo_dial(name, p0_g, p1_g, radius, mat, col):
+    """Build circular digital speedometer dial face flush inside bezel axis (p0_g -> p1_g) with upright [0..1] UVs."""
     bm = bmesh.new()
-    # Cross section polygon in YZ plane (game coords), extruded & tapered along width X
-    profile_yz = [
-        (0.214, 0.335),
-        (0.226, 0.338),
-        (0.328, 0.515),
-        (0.342, 0.555),
-        (0.334, 0.562),
-        (0.305, 0.525),
-        (0.212, 0.375),
-    ]
-    w_back = 0.088
-    w_front = 0.118
-    vl = []
-    vr = []
-    for py, pz in profile_yz:
-        t = max(0.0, min(1.0, (pz - 0.335) / (0.562 - 0.335)))
-        hw = w_front + (w_back - w_front) * t
-        vl.append(bm.verts.new(G(-hw, py, pz)))
-        vr.append(bm.verts.new(G(+hw, py, pz)))
-    n = len(profile_yz)
-    bm.faces.new(vl[::-1])
-    bm.faces.new(vr)
-    for i in range(n):
-        j = (i + 1) % n
-        bm.faces.new((vl[i], vl[j], vr[j], vr[i]))
+    segs = 32
+    ctr = bm.verts.new((0, 0, 0))
+    ring = []
+    for s in range(segs):
+        a = (s / segs) * 2 * pi
+        ring.append(bm.verts.new((cos(a) * radius, sin(a) * radius, 0)))
+    for s in range(segs):
+        bm.faces.new((ctr, ring[s], ring[(s + 1) % segs]))
+
+    uv_layer = add_uv_layer(bm)
+    for face in bm.faces:
+        for loop in face.loops:
+            vx, vy, _ = loop.vert.co
+            u = 0.5 + (vx / (2 * radius))
+            v = 0.5 + (vy / (2 * radius))
+            loop[uv_layer].uv = (u, v)
+
+    d = G(*p1_g) - G(*p0_g)
+    rot_m = d.normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    bmesh.ops.transform(bm, matrix=Matrix.Translation(G(*p1_g)) @ rot_m, verts=bm.verts)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    obj = new_mesh_obj(name, bm, mat, col)
-    add_bevel(obj, 0.006, 2)
+    obj = bpy.data.objects.new(name, bpy.data.meshes.new(name))
+    col.objects.link(obj)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.materials.append(mat)
+    for p in obj.data.polygons:
+        p.use_smooth = False
     return obj
 
 
 def build_rounded_wheel(prefix, axle_g, mats, col):
-    """Build rounded pneumatic scooter tire + closed aluminum in-wheel hub motor + rim bolts + brake rotor."""
-    cx, cy, cz = axle_g
+    """1:1 Nanrobot wheel: deep rounded tubeless tire, matte-black closed hub motor, silver rim bolts & left brake rotor."""
     parts = []
 
-    # 1. Rounded pneumatic tire (Lathe revolved around X axis in game coords -> X axis in Blender!)
+    # 1. Rounded pneumatic tire (chamfered tread crown + subtle center bead groove)
     bm = bmesh.new()
-    r_mid, r_rad, w_half, prof_segs, rev_segs = 0.116, 0.050, 0.056, 14, 30
+    r_mid, r_rad, w_half, prof_segs, rev_segs = 0.115, 0.051, 0.058, 16, 32
     rings = []
     for k in range(rev_segs):
         theta = (k / rev_segs) * 2 * pi
         ring = []
         for s in range(prof_segs + 1):
-            t = -pi * 0.62 + (pi * 1.24 * s) / prof_segs
+            t = -pi * 0.63 + (pi * 1.26 * s) / prof_segs
             r = r_mid + cos(t) * r_rad
             wx = sin(t) * w_half
-            # Center bead groove subtle ridge
             if abs(s - prof_segs * 0.5) < 1.2:
-                r -= 0.0012
+                r -= 0.0014
             v = bm.verts.new(G(wx, cos(theta) * r, sin(theta) * r))
             ring.append(v)
         rings.append(ring)
@@ -282,50 +402,33 @@ def build_rounded_wheel(prefix, axle_g, mats, col):
         for s in range(prof_segs):
             bm.faces.new((rings[k][s], rings[k2][s], rings[k2][s + 1], rings[k][s + 1]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    tire = new_mesh_obj(prefix + '_Tire', bm, mats['TireRubber'], col)
-    parts.append(tire)
+    parts.append(new_mesh_obj(prefix + '_Tire', bm, mats['TireRubber'], col))
 
-    # 2. Closed aluminum in-wheel hub motor housing + stepped silver rim beads
+    # 2. Black semi-gloss hub motor center housing (matches black wheels in Image 1 & 5!)
     bm_hub = bmesh.new()
-    bmesh.ops.create_cone(bm_hub, cap_ends=True, cap_tris=False, segments=32, radius1=0.098, radius2=0.098, depth=0.088)
+    bmesh.ops.create_cone(bm_hub, cap_ends=True, cap_tris=False, segments=32, radius1=0.097, radius2=0.097, depth=0.088)
     bmesh.ops.rotate(bm_hub, cent=(0, 0, 0), matrix=Matrix.Rotation(pi * 0.5, 3, 'Y'), verts=bm_hub.verts)
     hub = new_mesh_obj(prefix + '_HubMotor', bm_hub, mats['CarbonFrame'], col)
     add_bevel(hub, 0.005, 2)
     parts.append(hub)
 
-    # Stepped rim flanges + motor perimeter alloy bolt ring + axle nuts
+    # Outer narrow alloy rim lip + black dish + 8 bright silver perimeter bolts + center alloy axle nut
     for side in (-1, 1):
-        p_in = (side * 0.044, 0, 0)
-        p_out = (side * 0.049, 0, 0)
-        parts.append(make_cyl_pts(f'{prefix}_Rim{side}', p_in, p_out, 0.104, 0.100, mats['AlloyMetal'], col, 32))
-        parts.append(make_cyl_pts(f'{prefix}_AxleNut{side}', (side * 0.045, 0, 0), (side * 0.072, 0, 0), 0.022, 0.017, mats['AlloyMetal'], col, 12))
+        parts.append(make_cyl_pts(f'{prefix}_RimRing{side}', (side * 0.044, 0, 0), (side * 0.049, 0, 0), 0.103, 0.098, mats['CarbonFrame'], col, 32))
+        parts.append(make_cyl_pts(f'{prefix}_CenterBoss{side}', (side * 0.044, 0, 0), (side * 0.052, 0, 0), 0.036, 0.034, mats['CarbonFrame'], col, 18))
+        parts.append(make_cyl_pts(f'{prefix}_AxleNut{side}', (side * 0.050, 0, 0), (side * 0.072, 0, 0), 0.020, 0.016, mats['AlloyMetal'], col, 12))
         for b in range(8):
             ba = (b / 8) * 2 * pi
-            by, bz = cos(ba) * 0.078, sin(ba) * 0.078
-            parts.append(make_cyl_pts(f'{prefix}_Bolt{side}_{b}', (side * 0.044, by, bz), (side * 0.050, by, bz), 0.005, 0.005, mats['AlloyMetal'], col, 8))
+            by, bz = cos(ba) * 0.082, sin(ba) * 0.082
+            parts.append(make_cyl_pts(f'{prefix}_Bolt{side}_{b}', (side * 0.044, by, bz), (side * 0.051, by, bz), 0.0046, 0.0046, mats['AlloyMetal'], col, 8))
 
-    # 3. Left-side perforated stainless brake rotor
-    parts.append(make_cyl_pts(prefix + '_BrakeDisc', (-0.056, 0, 0), (-0.062, 0, 0), 0.076, 0.076, mats['AlloyMetal'], col, 28))
+    # 3. Left stainless perforated brake rotor
+    parts.append(make_cyl_pts(prefix + '_BrakeDisc', (-0.057, 0, 0), (-0.063, 0, 0), 0.076, 0.076, mats['AlloyMetal'], col, 28))
 
-    # Join wheel parts into world-baked origin at (0,0,0), then position group cleanly at axle_g
-    for o in parts:
-        bpy.context.view_layer.objects.active = o
-        for mod in list(o.modifiers):
-            bpy.ops.object.modifier_apply(modifier=mod.name)
-        o.data.transform(o.matrix_world)
-        o.matrix_world = Matrix.Identity(4)
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in parts:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    bpy.ops.object.join()
-    wheel = parts[0]
-    wheel.name = prefix
-    wheel.location = G(cx, cy, cz)
-    return wheel
+    return join_group(prefix, parts, (0, 0, 0), world_loc=G(*axle_g))
 
 
-def join_group(name, objs, location_g=(0, 0, 0)):
+def join_group(name, objs, location_g, world_loc=None):
     for o in objs:
         bpy.context.view_layer.objects.active = o
         for mod in list(o.modifiers):
@@ -339,8 +442,10 @@ def join_group(name, objs, location_g=(0, 0, 0)):
     bpy.ops.object.join()
     res = objs[0]
     res.name = name
-    loc = G(*location_g)
-    if loc.length > 1e-6:
+    loc = world_loc if world_loc is not None else G(*location_g)
+    if world_loc is not None:
+        res.location = loc
+    elif loc.length > 1e-6:
         for v in res.data.vertices:
             v.co -= loc
         res.location = loc
@@ -352,64 +457,69 @@ def build():
     mats = make_materials()
     col = bpy.context.scene.collection
 
-    # === 1. CHASSIS SPRUNG (Deck, Curved GooseNeck, Headtube Block, Rear Kicktail & Rear Coilover Shocks) ===
+    # === 1. CHASSIS SPRUNG ===
     chassis = []
-    # Main aluminum battery box (twin chamfered plate + recessed side channel)
-    chassis.append(make_box('DeckMain', (0.268, 0.064, 0.650), (0, 0.178, 0.010), mats['CarbonFrame'], col, bevel=0.009))
-    chassis.append(make_box('DeckTopPad', (0.236, 0.010, 0.610), (0, 0.214, 0.010), mats['TireRubber'], col, bevel=0.004))
+    # Octagonal chamfered deck core + top non-slip deck pad + recessed lower side channels
+    chassis.append(make_oct_plate('DeckMain', 0.274, 0.060, 0.675, 0.045, 0.055, (0, 0.178, 0.008), mats['CarbonFrame'], col, bevel=0.007))
+    chassis.append(make_oct_plate('DeckTopPad', 0.240, 0.010, 0.630, 0.038, 0.046, (0, 0.214, 0.008), mats['TireRubber'], col, bevel=0.004))
     for sx in (-1, 1):
-        chassis.append(make_box(f'SideRailUp{sx}', (0.014, 0.016, 0.620), (sx * 0.132, 0.204, 0.010), mats['CarbonFrame'], col, bevel=0.003))
-        chassis.append(make_box(f'SideRailLo{sx}', (0.014, 0.016, 0.620), (sx * 0.132, 0.156, 0.010), mats['CarbonFrame'], col, bevel=0.003))
-        for bz in (-0.27, 0.29):
-            chassis.append(make_cyl_pts(f'DeckBolt{sx}_{bz}', (sx * 0.130, 0.180, bz), (sx * 0.141, 0.180, bz), 0.007, 0.007, mats['AlloyMetal'], col, 10))
-    # Retracted racing side kickstand tucked neatly horizontally along left underside
-    chassis.append(make_cyl_pts('KickstandTucked', (-0.105, 0.138, 0.02), (-0.125, 0.132, 0.20), 0.007, 0.006, mats['CarbonFrame'], col, 10))
-    chassis.append(make_cyl_pts('KickstandFoot', (-0.122, 0.130, 0.19), (-0.135, 0.126, 0.22), 0.011, 0.011, mats['TireRubber'], col, 10))
+        chassis.append(make_box(f'SideRailUp{sx}', (0.014, 0.016, 0.575), (sx * 0.133, 0.203, 0.008), mats['CarbonFrame'], col, bevel=0.003))
+        chassis.append(make_box(f'SideRailLo{sx}', (0.014, 0.016, 0.575), (sx * 0.133, 0.153, 0.008), mats['CarbonFrame'], col, bevel=0.003))
+        for bz in (-0.255, 0.270):
+            chassis.append(make_cyl_pts(f'DeckBolt{sx}_{bz}', (sx * 0.130, 0.178, bz), (sx * 0.143, 0.178, bz), 0.0075, 0.0075, mats['AlloyMetal'], col, 10))
 
-    # Sweeping curved twin goose-neck bars rising from deck front (-0.30, 0.19) to headtube (-0.485, 0.365)
+    # Tucked side kickstand neatly stowed along underside left rail
+    chassis.append(make_cyl_pts('KickstandArm', (-0.112, 0.136, 0.020), (-0.128, 0.126, 0.210), 0.0075, 0.006, mats['CarbonFrame'], col, 10))
+    chassis.append(make_cyl_pts('KickstandFoot', (-0.126, 0.125, 0.200), (-0.136, 0.120, 0.232), 0.0115, 0.0115, mats['TireRubber'], col, 10))
+
+    # Broad sculpted twin flattened oval goose-neck struts + lower brace forming clean triangular window
     for sx in (-1, 1):
         chassis.append(make_curve_tube(
-            f'GooseNeck{sx}',
+            f'GooseNeckTop{sx}',
             [
                 (sx * 0.056, 0.184, -0.295),
-                (sx * 0.056, 0.228, -0.365),
-                (sx * 0.052, 0.305, -0.432),
-                (sx * 0.048, 0.358, -0.482),
+                (sx * 0.055, 0.244, -0.372),
+                (sx * 0.050, 0.322, -0.436),
+                (sx * 0.044, 0.372, -0.482),
             ],
-            0.020,
+            0.021,
             mats['CarbonFrame'],
             col,
+            flat_x=0.72,
+            flat_y=1.18,
         ))
         chassis.append(make_curve_tube(
-            f'NeckBrace{sx}',
+            f'GooseNeckBot{sx}',
             [
-                (sx * 0.052, 0.156, -0.310),
-                (sx * 0.052, 0.236, -0.405),
-                (sx * 0.046, 0.316, -0.478),
+                (sx * 0.052, 0.156, -0.305),
+                (sx * 0.050, 0.232, -0.405),
+                (sx * 0.044, 0.312, -0.484),
             ],
             0.014,
             mats['CarbonFrame'],
             col,
+            flat_x=0.80,
+            flat_y=1.12,
         ))
-    # Central headtube gusset & outer bearing block (steered pole raked cleanly ~9 deg back)
-    chassis.append(make_cyl_pts('HeadtubeBlock', (0, 0.305, -0.492), (0, 0.408, -0.476), 0.036, 0.036, mats['CarbonFrame'], col, 20))
-    chassis.append(make_box('DeckFrontCap', (0.15, 0.055, 0.06), (0, 0.180, -0.310), mats['CarbonFrame'], col, bevel=0.008))
+    # Forged headtube gusset & lower fork bearing sleeve
+    chassis.append(make_cyl_pts('HeadtubeBlock', (0, 0.302, -0.492), (0, 0.408, -0.476), 0.036, 0.036, mats['CarbonFrame'], col, 20))
+    chassis.append(make_box('DeckFrontBridge', (0.16, 0.056, 0.062), (0, 0.180, -0.308), mats['CarbonFrame'], col, bevel=0.008))
 
-    # Rear swept footrest kicktail spoiler placed cleanly forward of RearMudguard (per Image 5)
+    # Elevated swept rear kicktail spoiler leaving clear window underneath for exposed dual coilovers
     bm_kt = bmesh.new()
     kt_prof = [
         (0.214, 0.275),
-        (0.226, 0.278),
-        (0.326, 0.422),
-        (0.338, 0.456),
-        (0.326, 0.464),
-        (0.296, 0.432),
-        (0.212, 0.315),
+        (0.228, 0.280),
+        (0.342, 0.440),
+        (0.354, 0.474),
+        (0.342, 0.482),
+        (0.312, 0.448),
+        (0.212, 0.320),
     ]
     vl_kt, vr_kt = [], []
     for py, pz in kt_prof:
-        tk = max(0.0, min(1.0, (pz - 0.275) / (0.464 - 0.275)))
-        hw = 0.118 + (0.088 - 0.118) * tk
+        tk = max(0.0, min(1.0, (pz - 0.275) / (0.482 - 0.275)))
+        hw = 0.122 + (0.088 - 0.122) * tk
         vl_kt.append(bm_kt.verts.new(G(-hw, py, pz)))
         vr_kt.append(bm_kt.verts.new(G(+hw, py, pz)))
     bm_kt.faces.new(vl_kt[::-1])
@@ -421,66 +531,65 @@ def build():
     kt_obj = new_mesh_obj('RearKicktail', bm_kt, mats['CarbonFrame'], col)
     add_bevel(kt_obj, 0.006, 2)
     chassis.append(kt_obj)
-    chassis.append(make_box('KicktailPad', (0.156, 0.008, 0.16), (0, 0.285, 0.365), mats['TireRubber'], col, bevel=0.003, rot_euler=(-0.58, 0, 0)))
+    chassis.append(make_box('KicktailPad', (0.156, 0.008, 0.165), (0, 0.292, 0.376), mats['TireRubber'], col, bevel=0.003, rot_euler=(0.56, 0, 0)))
 
-    # Dual exposed rear coilover suspension shocks tucked cleanly UNDER kicktail down to rear deck/swingarm link
+    # Visible dual rear coilover shocks connecting kicktail upper mount to rear deck shock ears
     for sx in (-1, 1):
-        chassis.append(make_cyl_pts(f'RearShockRod{sx}', (sx * 0.068, 0.282, 0.422), (sx * 0.068, 0.214, 0.370), 0.012, 0.014, mats['AlloyMetal'], col, 12))
-        chassis.append(make_coil_spring(f'RearCoil{sx}', (sx * 0.068, 0.278, 0.418), (sx * 0.068, 0.220, 0.374), 0.021, 0.005, 5, mats['CarbonFrame'], col))
-        chassis.append(make_box(f'RearPivotEar{sx}', (0.022, 0.036, 0.055), (sx * 0.072, 0.184, 0.340), mats['CarbonFrame'], col, bevel=0.004))
+        chassis.append(make_cyl_pts(f'RearShockShaft{sx}', (sx * 0.068, 0.312, 0.435), (sx * 0.068, 0.232, 0.358), 0.0115, 0.0135, mats['AlloyMetal'], col, 12))
+        chassis.append(make_coil_spring(f'RearCoilSpring{sx}', (sx * 0.068, 0.305, 0.428), (sx * 0.068, 0.242, 0.368), 0.022, 0.0052, 5, mats['CarbonFrame'], col))
+        chassis.append(make_box(f'RearPivotEar{sx}', (0.024, 0.036, 0.060), (sx * 0.072, 0.184, 0.340), mats['CarbonFrame'], col, bevel=0.004))
 
     chassis_obj = join_group('ChassisSprung', chassis, (0, 0, 0))
 
-    # === 2. STEER SPRUNG (Pivoted Stem, Green Folding Collar, Wide Handlebar, Grips, Levers, LCD, Cables, Headlight) ===
+    # === 2. STEER SPRUNG ===
     steer = []
     steer_pivot = (0, 0, -0.485)
-    # Player-colored ribbed folding clamp collar & latch lever right at stem base (green in reference!)
-    steer.append(make_cyl_pts('FoldingCollarPaint', (0, 0.408, -0.476), (0, 0.456, -0.470), 0.033, 0.031, mats['PlayerPaint'], col, 20))
-    steer.append(make_box('FoldingLatchPaint', (0.026, 0.040, 0.034), (0, 0.432, -0.508), mats['PlayerPaint'], col, bevel=0.005))
-    steer.append(make_cyl_pts('CollarBolt', (-0.018, 0.432, -0.508), (0.018, 0.432, -0.508), 0.007, 0.007, mats['AlloyMetal'], col, 10))
+    # Ribbed PlayerPaint folding collar clamp + horizontal QR latch lever & bolt
+    steer.append(make_cyl_pts('FoldingCollarPaint', (0, 0.408, -0.476), (0, 0.460, -0.470), 0.0335, 0.0315, mats['PlayerPaint'], col, 22))
+    steer.append(make_box('FoldingLatchPaint', (0.028, 0.042, 0.036), (0.012, 0.434, -0.508), mats['PlayerPaint'], col, bevel=0.005))
+    steer.append(make_cyl_pts('FoldingLeverKnob', (-0.016, 0.434, -0.508), (0.034, 0.434, -0.508), 0.007, 0.007, mats['AlloyMetal'], col, 10))
 
-    # Sleek raked steering stem pole (~9 deg rake) rising from (-0.470, 0.450) cleanly to (-0.392, 1.215)
-    steer.append(make_cyl_pts('StemPole', (0, 0.450, -0.470), (0, 1.215, -0.392), 0.022, 0.020, mats['CarbonFrame'], col, 20))
-    steer.append(make_cyl_pts('StemTopRingPaint', (0, 1.185, -0.395), (0, 1.202, -0.393), 0.023, 0.023, mats['PlayerPaint'], col, 18))
-    steer.append(make_box('BarClamp', (0.064, 0.042, 0.048), (0, 1.225, -0.392), mats['CarbonFrame'], col, bevel=0.006))
+    # Sleek raked tapered steering stem (~9 deg rake) + upper clamp collar
+    steer.append(make_cyl_pts('StemBaseSleeve', (0, 0.456, -0.470), (0, 0.515, -0.464), 0.027, 0.025, mats['CarbonFrame'], col, 18))
+    steer.append(make_cyl_pts('StemPole', (0, 0.505, -0.465), (0, 1.215, -0.392), 0.022, 0.020, mats['CarbonFrame'], col, 20))
+    steer.append(make_cyl_pts('StemTopRingPaint', (0, 1.186, -0.395), (0, 1.203, -0.393), 0.0235, 0.0235, mats['PlayerPaint'], col, 18))
+    steer.append(make_box('BarClamp', (0.066, 0.044, 0.050), (0, 1.225, -0.392), mats['CarbonFrame'], col, bevel=0.006))
 
-    # Contoured riser handlebar (centered at y = 1.225, z = -0.392, sweeping slightly back at grips)
+    # Gull-wing contoured riser handlebar + ergonomic grips + alloy inner collars + curved levers + cables
     steer.append(make_curve_tube(
         'HandleBarTube',
         [
-            (-0.305, 1.228, -0.378),
-            (-0.195, 1.230, -0.392),
+            (-0.305, 1.230, -0.378),
+            (-0.195, 1.231, -0.390),
             (-0.070, 1.226, -0.392),
             (0.0, 1.225, -0.392),
             (0.070, 1.226, -0.392),
-            (0.195, 1.230, -0.392),
-            (0.305, 1.228, -0.378),
+            (0.195, 1.231, -0.390),
+            (0.305, 1.230, -0.378),
         ],
         0.0135,
         mats['CarbonFrame'],
         col,
     ))
-    # Ergonomic contoured rubber grips, bar-end caps, brake levers & tidy routed brake cables
     for sx in (-1, 1):
-        steer.append(make_cyl_pts(f'GripRubber{sx}', (sx * 0.210, 1.229, -0.388), (sx * 0.312, 1.228, -0.377), 0.0185, 0.0175, mats['TireRubber'], col, 16))
-        steer.append(make_cyl_pts(f'GripCollar{sx}', (sx * 0.205, 1.229, -0.389), (sx * 0.216, 1.229, -0.388), 0.020, 0.020, mats['AlloyMetal'], col, 14))
-        steer.append(make_cyl_pts(f'BrakeMount{sx}', (sx * 0.165, 1.229, -0.392), (sx * 0.198, 1.229, -0.390), 0.019, 0.019, mats['CarbonFrame'], col, 12))
+        steer.append(make_cyl_pts(f'GripRubber{sx}', (sx * 0.205, 1.230, -0.388), (sx * 0.312, 1.230, -0.376), 0.0185, 0.0175, mats['TireRubber'], col, 16))
+        steer.append(make_cyl_pts(f'GripCollar{sx}', (sx * 0.200, 1.230, -0.389), (sx * 0.212, 1.230, -0.388), 0.0205, 0.0205, mats['AlloyMetal'], col, 14))
+        steer.append(make_cyl_pts(f'BrakeMount{sx}', (sx * 0.162, 1.230, -0.392), (sx * 0.194, 1.230, -0.390), 0.0195, 0.0195, mats['CarbonFrame'], col, 12))
         steer.append(make_curve_tube(
             f'BrakeLever{sx}',
             [
-                (sx * 0.175, 1.216, -0.405),
-                (sx * 0.210, 1.214, -0.432),
-                (sx * 0.262, 1.213, -0.422),
+                (sx * 0.172, 1.217, -0.405),
+                (sx * 0.212, 1.214, -0.432),
+                (sx * 0.268, 1.213, -0.420),
             ],
             0.0055,
             mats['CarbonFrame'],
             col,
         ))
-        # Realistic sweeping upper loop entering cleanly directly into stem cable port (per Image 1 & 4)
         steer.append(make_curve_tube(
             f'BrakeCable{sx}',
             [
-                (sx * 0.168, 1.216, -0.415),
+                (sx * 0.168, 1.217, -0.415),
                 (sx * 0.110, 1.135, -0.455),
                 (sx * 0.022, 1.040, -0.418),
                 (sx * 0.010, 0.960, -0.418),
@@ -489,7 +598,6 @@ def build():
             mats['TireRubber'],
             col,
         ))
-    # Lower stem brake line entering front fork smoothly
     steer.append(make_curve_tube(
         'FrontHydraulicLine',
         [
@@ -502,75 +610,78 @@ def build():
         col,
     ))
 
-    # Cockpit throttle LCD eyeball display + left switch box
-    steer.append(make_cyl_pts('DisplayPod', (0.125, 1.252, -0.395), (0.125, 1.268, -0.385), 0.026, 0.026, mats['CarbonFrame'], col, 18))
-    steer.append(make_cyl_pts('DisplayScreen', (0.125, 1.267, -0.385), (0.125, 1.270, -0.383), 0.021, 0.021, mats['ScreenDark'], col, 18))
-    steer.append(make_box('LeftSwitchBox', (0.036, 0.032, 0.038), (-0.175, 1.226, -0.392), mats['CarbonFrame'], col, bevel=0.004))
+    # Left headlight/horn switch pod + Right digital round speedometer bezel + trigger throttle + UV-mapped SpeedoDial
+    steer.append(make_box('LeftSwitchBox', (0.036, 0.032, 0.038), (-0.175, 1.227, -0.392), mats['CarbonFrame'], col, bevel=0.004))
+    # Right digital speedometer round pod angled cleanly ~42 deg back toward rider eye line for clear POV readout
+    steer.append(make_cyl_pts('SpeedoHousing', (0.128, 1.242, -0.406), (0.128, 1.268, -0.382), 0.032, 0.032, mats['CarbonFrame'], col, 24))
+    steer.append(make_cyl_pts('SpeedoRimBezel', (0.128, 1.266, -0.384), (0.128, 1.270, -0.380), 0.0325, 0.030, mats['AlloyMetal'], col, 24))
+    steer.append(make_uv_speedo_dial('SpeedoDial', (0.128, 1.242, -0.406), (0.128, 1.2705, -0.3795), 0.0272, mats['SpeedoDial'], col))
+    steer.append(make_box('RightThrottleTrigger', (0.016, 0.026, 0.028), (0.156, 1.216, -0.390), mats['CarbonFrame'], col, bevel=0.003))
 
-    # Lower-headtube forward bracket + cylindrical cooling-fin projector headlight elevated clearly above mudguard
-    steer.append(make_box('HeadBracket', (0.038, 0.024, 0.082), (0, 0.385, -0.525), mats['CarbonFrame'], col, bevel=0.004))
-    steer.append(make_cyl_pts('HeadHousing', (0, 0.392, -0.535), (0, 0.392, -0.588), 0.033, 0.031, mats['CarbonFrame'], col, 20))
-    steer.append(make_cyl_pts('HeadBezel', (0, 0.392, -0.586), (0, 0.392, -0.594), 0.032, 0.029, mats['AlloyMetal'], col, 20))
-    steer.append(make_cyl_pts('HeadLensMesh', (0, 0.392, -0.592), (0, 0.392, -0.598), 0.026, 0.023, mats['HeadGlass'], col, 18))
+    # Lower-headtube U-bracket + CNC finned round projector headlight clearly above front mudguard
+    steer.append(make_box('HeadBracket', (0.040, 0.022, 0.086), (0, 0.388, -0.525), mats['CarbonFrame'], col, bevel=0.004))
+    steer.append(make_cyl_pts('HeadHousingRear', (0, 0.395, -0.535), (0, 0.395, -0.588), 0.034, 0.034, mats['CarbonFrame'], col, 22))
+    steer.append(make_cyl_pts('HeadFinRing1', (0, 0.395, -0.546), (0, 0.395, -0.552), 0.036, 0.036, mats['CarbonFrame'], col, 22))
+    steer.append(make_cyl_pts('HeadFinRing2', (0, 0.395, -0.562), (0, 0.395, -0.568), 0.036, 0.036, mats['CarbonFrame'], col, 22))
+    steer.append(make_cyl_pts('HeadBezel', (0, 0.395, -0.586), (0, 0.395, -0.596), 0.033, 0.030, mats['AlloyMetal'], col, 22))
+    steer.append(make_cyl_pts('HeadLensMesh', (0, 0.395, -0.593), (0, 0.395, -0.599), 0.0265, 0.0235, mats['HeadGlass'], col, 20))
 
     steer_sprung_obj = join_group('SteerSprung', steer, steer_pivot)
 
-    # === 3. FRONT SWINGARM & MUDGUARD (Player-colored front C-suspension arms + coil + front fender + caliper) ===
+    # === 3. FRONT SWINGARM & MUDGUARD ===
     front_susp = []
-    front_susp.append(make_box('FrontForkCrown', (0.165, 0.030, 0.055), (0, 0.285, -0.482), mats['CarbonFrame'], col, bevel=0.005))
-    front_susp.append(make_cyl_pts('FrontCenterShockRod', (0, 0.295, -0.488), (0, 0.205, -0.538), 0.013, 0.015, mats['AlloyMetal'], col, 14))
-    front_susp.append(make_coil_spring('FrontCenterCoil', (0, 0.285, -0.492), (0, 0.215, -0.534), 0.024, 0.006, 5, mats['CarbonFrame'], col))
+    front_susp.append(make_box('FrontForkCrown', (0.168, 0.030, 0.056), (0, 0.286, -0.482), mats['CarbonFrame'], col, bevel=0.005))
+    front_susp.append(make_cyl_pts('FrontCenterShockRod', (0, 0.296, -0.488), (0, 0.205, -0.538), 0.013, 0.015, mats['AlloyMetal'], col, 14))
+    front_susp.append(make_coil_spring('FrontCenterCoil', (0, 0.286, -0.492), (0, 0.215, -0.534), 0.024, 0.0058, 5, mats['CarbonFrame'], col))
 
-    # Signature green -> player-colored front C-type leading swingarm cheeks on BOTH sides!
     for sx in (-1, 1):
-        front_susp.append(make_swingarm_c_arm(
+        front_susp.extend(make_nanrobot_c_arm(
             f'FrontCArmPaint{sx}',
             sx * 0.090,
             0.032,
-            (0.262, -0.462),
+            (0.264, -0.462),
             (0.166, -0.593),
             0.044,
-            0.034,
+            0.032,
+            True,
             mats['PlayerPaint'],
             col,
+            mats['CarbonFrame'],
         ))
-        front_susp.append(make_cyl_pts(f'FrontArmPivotBolt{sx}', (sx * 0.070, 0.262, -0.462), (sx * 0.112, 0.262, -0.462), 0.012, 0.012, mats['AlloyMetal'], col, 12))
-    # Front arched matte black mudguard (hugging top of front tire clearly below headlight)
-    front_susp.append(make_arch_fender('FrontMudguard', (0, 0.166, -0.593), 0.180, 0.190, 0.118, -0.35, 0.45, 16, mats['CarbonFrame'], col))
+    front_susp.append(make_arch_fender('FrontMudguard', (0, 0.166, -0.593), 0.180, 0.190, 0.120, -0.35, 0.48, 16, mats['CarbonFrame'], col))
     front_susp.append(make_box('FrontCaliper', (0.024, 0.044, 0.036), (-0.060, 0.215, -0.535), mats['CarbonFrame'], col, bevel=0.004))
 
     front_susp_obj = join_group('FrontSwingarm', front_susp, steer_pivot)
 
-    # === 4. REAR SWINGARM & MUDGUARD (Player-colored rear C-suspension arms + curved rear spakbor + taillight) ===
+    # === 4. REAR SWINGARM & MUDGUARD ===
     rear_susp = []
     rear_pivot = (0, 0, 0.593)
     for sx in (-1, 1):
-        rear_susp.append(make_swingarm_c_arm(
+        rear_susp.extend(make_nanrobot_c_arm(
             f'RearCArmPaint{sx}',
             sx * 0.090,
             0.032,
-            (0.242, 0.365),
+            (0.244, 0.365),
             (0.166, 0.593),
-            0.042,
-            0.034,
+            0.043,
+            0.032,
+            False,
             mats['PlayerPaint'],
             col,
+            mats['CarbonFrame'],
         ))
-        rear_susp.append(make_cyl_pts(f'RearArmPivotBolt{sx}', (sx * 0.070, 0.242, 0.365), (sx * 0.112, 0.242, 0.365), 0.011, 0.011, mats['AlloyMetal'], col, 12))
-    # Curved solid rear mudguard (spakbor belakang) cleanly behind kicktail + inner stays + reflector
-    rear_susp.append(make_arch_fender('RearMudguard', (0, 0.166, 0.593), 0.181, 0.193, 0.126, -0.30, 1.52, 22, mats['CarbonFrame'], col))
+    rear_susp.append(make_arch_fender('RearMudguard', (0, 0.166, 0.593), 0.181, 0.194, 0.128, -0.30, 1.52, 22, mats['CarbonFrame'], col))
     for sx in (-1, 1):
-        rear_susp.append(make_cyl_pts(f'RearFenderStay{sx}', (sx * 0.070, 0.184, 0.625), (sx * 0.060, 0.230, 0.722), 0.0055, 0.0055, mats['AlloyMetal'], col, 8))
+        rear_susp.append(make_cyl_pts(f'RearFenderStay{sx}', (sx * 0.070, 0.184, 0.625), (sx * 0.060, 0.230, 0.724), 0.0055, 0.0055, mats['AlloyMetal'], col, 8))
     rear_susp.append(make_box('RearCaliper', (0.024, 0.044, 0.036), (-0.060, 0.215, 0.535), mats['CarbonFrame'], col, bevel=0.004))
     rear_susp.append(make_box('RearReflector', (0.048, 0.026, 0.012), (0, 0.188, 0.786), mats['BrakeTailRed'], col, bevel=0.003, rot_euler=(0.25, 0, 0)))
 
     rear_susp_obj = join_group('RearSwingarm', rear_susp, rear_pivot)
 
-    # === 5. FRONT & REAR ROUNDED WHEELS + HUB MOTORS ===
+    # === 5. FRONT & REAR ROUNDED WHEELS + MATTE-BLACK SPLIT HUB MOTORS ===
     fw = build_rounded_wheel('FrontWheel', (0, 0.166, -0.593), mats, col)
     rw = build_rounded_wheel('RearWheel', (0, 0.166, 0.593), mats, col)
 
-    # Save master Blender file + export glTF GLB cleanly
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
     bpy.ops.object.select_all(action='DESELECT')
     for o in (chassis_obj, steer_sprung_obj, front_susp_obj, rear_susp_obj, fw, rw):
@@ -581,12 +692,12 @@ def build():
         export_format='GLB',
         export_apply=True,
         export_animations=False,
-        export_texcoords=False,
+        export_texcoords=True,
         export_yup=True,
         export_materials='EXPORT',
     )
     tris = sum(len(o.data.polygons) for o in (chassis_obj, steer_sprung_obj, front_susp_obj, rear_susp_obj, fw, rw))
-    print(f'SKUTER_SCOOTER_OK file={GLB_OUT} polys={tris}')
+    print(f'Exported 1:1 scooter to {GLB_OUT} ({tris} polygons, {GLB_OUT.stat().st_size / 1024:.1f} KB)')
 
 
 if __name__ == '__main__':

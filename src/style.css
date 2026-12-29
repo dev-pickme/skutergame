@@ -1388,22 +1388,109 @@ body.broadcast #game {
 #joinHint b { color: var(--yellow); }
 body:not(.broadcast) #joinHint { display: none; }
 #game.idle #info {
-  top: 44%;
+  top: 47%;
   transform: translate(-50%, -50%);
-  width: max-content;
+  width: min(30em, 92%);
   max-width: 92%;
-  padding: .85em 1.6em 1em;
-  background: linear-gradient(120deg, #080e19f5, #192233eb);
-  border: 1px solid #ffffff30;
-  border-bottom: .22em solid var(--yellow);
-  box-shadow: 0 .8em 2em #0004;
-  font: italic 800 clamp(16px, min(5cqw, 3.6cqh), 42px)/1.15 Barlow;
+  padding: 1.2em 1.5em;
+  background: linear-gradient(135deg, #0B0D10f7, #151b26ee);
+  border: 1px solid #FEFFFF28;
+  border-bottom: .24em solid var(--main);
+  box-shadow: 0 1em 2.8em #0008;
+  white-space: normal;
+  font: 700 clamp(13px, min(2.4cqw, 2.2cqh), 18px)/1.35 Barlow;
 }
-#game.idle #info b {
+#game.idle #info .idle-card {
+  display: grid;
+  gap: 0.9em;
+  justify-items: center;
+  text-align: center;
+}
+#game.idle #info .idle-logo {
+  height: 2.6em;
+  width: auto;
+  object-fit: contain;
+}
+#game.idle #info .idle-cta {
+  font: italic 800 clamp(15px, min(3.4cqw, 2.8cqh), 24px)/1.2 Barlow;
+  color: var(--white);
+}
+#game.idle #info .idle-cta b {
   display: block;
-  font-size: 2em;
+  margin-top: 0.1em;
+  font-size: 1.65em;
   font-weight: 900;
-  letter-spacing: -.04em;
+  color: var(--main);
+  letter-spacing: -.03em;
+}
+#game.idle #info .idle-champs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65em;
+}
+#game.idle #info .champ-card {
+  display: grid;
+  gap: 0.28em;
+  padding: 0.65em 0.8em;
+  border-radius: 0.6em;
+  background: #0B0D10cc;
+  border: 1px solid #FEFFFF1a;
+  border-left: 3px solid var(--main);
+  text-align: left;
+}
+#game.idle #info .champ-card.streak {
+  border-left-color: var(--accent);
+}
+#game.idle #info .champ-card small {
+  font-size: 0.68em;
+  letter-spacing: 0.08em;
+  font-weight: 800;
+  color: #FEFFFF99;
+}
+#game.idle #info .champ-who {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  min-width: 0;
+}
+#game.idle #info .champ-who i {
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 99px;
+  flex-shrink: 0;
+  background: var(--color);
+}
+#game.idle #info .champ-who b {
+  display: inline;
+  font-size: 1em;
+  font-style: normal;
+  letter-spacing: normal;
+  font-weight: 800;
+  color: var(--white);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#game.idle #info .champ-who em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 0.82em;
+  font-weight: 700;
+  color: var(--main);
+  white-space: nowrap;
+}
+#game.idle #info .champ-card.streak .champ-who em {
+  color: var(--accent);
+}
+#game.idle #info .champ-empty {
+  font-size: 0.85em;
+  color: #FEFFFF66;
+}
+@media (max-width: 640px) {
+  #game.idle #info .idle-champs {
+    grid-template-columns: 1fr;
+  }
 }
 @container (max-aspect-ratio: 6/5) {
   #game.voting #standing {
