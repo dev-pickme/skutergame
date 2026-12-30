@@ -39,11 +39,17 @@ try {
   await click('[data-message="!akubang"]')
   await click('#fields .primary')
   await page.waitForSelector('#rows .row')
-  // Advance from the 60-second registration grid into lap voting on Sirkuit Pelabuhan.
+  // Advance from the 60-second registration grid into separate Arena voting, then Lap voting.
   await page.locator('#info button').click()
-  await page.waitForSelector('#vote[data-stage="lap"]')
+  await page.waitForSelector('#vote[data-stage="arena"]')
   await page.keyboard.press('j')
   assert.equal(await page.locator('input[name=name]').inputValue(), 'Rani')
+  await click('[data-message="B"]')
+  await click('#fields .primary')
+  await page.waitForSelector('#vote .leading:has-text("NEW YORK NIGHT")')
+  // Wait for 10-second arena voting to transition automatically into 10-second lap voting.
+  await page.waitForSelector('#vote[data-stage="lap"]', { timeout: 25000 })
+  await page.keyboard.press('j')
   await click('[data-message="5"]')
   await click('#fields .primary')
   await page.waitForSelector('#vote .leading:has-text("5 LAP")')

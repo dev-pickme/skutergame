@@ -3,41 +3,482 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Balap skuter interaktif · Skuterran</title>
-<meta name="description" content="Lihat gameplay Skuterran, pilih arena, dan ikuti balapan skuter listrik 3D melalui komentar LIVE.">
+<meta name="theme-color" content="#0B0D10">
+<title>Skuterran · Balap Skuter Listrik 3D Interaktif dari Chat LIVE</title>
+<meta name="description" content="Tonton gameplay terbaru Skuterran, jelajahi 5 sudut kamera balap 3D, simulasi dorongan NOS Gift, dan ikut berlomba di Sirkuit Pelabuhan lewat komentar LIVE.">
 <link rel="icon" href="media/logo-icon.png">
+<link rel="preload" as="image" href="media/track-A.jpg" fetchpriority="high">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
-<header><div class="wrap nav">
-<a class="brand" href="index.html"><img src="media/logo-wordmark.png" alt="Skuterran"></a>
-<nav><a href="index.html#arena">Arena</a><a href="index.html#main">Cara main</a><a class="play" href="index.html#gameplay">▶ Gameplay</a></nav>
-</div></header>
-<main><section class="hero"><div class="wrap">
-<div class="eyebrow">Balap skuter listrik · 3D</div>
-<h1>Ikut balap<br><em>dari chat.</em></h1>
-<p>Ketik <strong>!akubang</strong> di siaran yang sedang bermain. Tentukan jumlah lap dan saksikan skutermu melesat ke garis finis.</p>
-<a class="cta" href="#gameplay">▶ &nbsp; Tonton gameplay</a>
-</div><div class="stamp">A &nbsp; / &nbsp; SIRKUIT PELABUHAN</div></section>
-<div class="strip"><div class="wrap"><strong>16 <small>pembalap</small></strong><strong>550 <small>meter per lap</small></strong><strong>100 <small>km/jam dasar</small></strong></div></div>
-<section id="arena" class="wrap block">
-<div class="eyebrow">01 &nbsp; / &nbsp; Lintasan balap</div><h2>Sirkuit Pelabuhan</h2>
-<div class="tracks">
-<article><img src="media/track-A.jpg" alt="Skuter berlomba di antara derek pelabuhan dan kontainer saat senja." width="1440" height="810">
-<h3><b>A</b> Sirkuit Pelabuhan</h3><p>Kejar posisi di lintasan sepanjang 550 meter di area pelabuhan. Lewati tumpukan peti kemas di bawah bayang-bayang derek saat matahari terbenam.</p></article>
-<article><img src="media/race-A.jpg" alt="Tangkapan layar balapan Sirkuit Pelabuhan dengan klasemen dan peta" width="1440" height="810">
-<h3>Posisi bebas bergaya MotoGP</h3><p>Kecepatan puncak 100 km/jam di lurusan dan melambat realistis sambil tetap berakselerasi di tikungan, dengan NOS otomatis terjeda saat menikung serta efek standing di awal Gift.</p></article>
-</div></section>
-<section class="wrap block" id="main"><div class="eyebrow">02 &nbsp; / &nbsp; Cara main</div><h2>Dari grid ke podium</h2>
-<div class="steps" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-<article><code>!akubang</code><h3>Masuk grid</h3><p>Kirim perintah ini di komentar LIVE. Jika grid penuh atau balapan sudah mulai, kamu masuk antrean ronde berikutnya.</p></article>
-<article><code>3 / 5 / 10</code><h3>Tentukan lap</h3><p>Gunakan 10 detik setelah pendaftaran untuk memilih jumlah putaran. Setelah start, skuter berakselerasi dan menyalip secara otomatis.</p></article>
-</div><aside>Ikut balapan gratis. Jika fitur Gift aktif, Gift memberi dorongan NOS sementara. Hasil akhir tetap bergantung pada jalannya balapan. Tidak ada hadiah uang.</aside></section>
-<section id="gameplay" class="wrap block"><div class="eyebrow">03 &nbsp; / &nbsp; Rekaman game</div><h2>Gameplay</h2>
-<video controls muted playsinline preload="none" poster="media/track-A.jpg" aria-label="Cuplikan balapan di Sirkuit Pelabuhan tanpa suara" src="media/gameplay.webm"></video>
-<p>Cuplikan tanpa suara dari mode demo di Sirkuit Pelabuhan.</p>
-<div class="tracks shots">
-<a href="media/race-A.jpg"><img loading="lazy" src="media/race-A.jpg" alt="Tangkapan layar balapan Sirkuit Pelabuhan dengan klasemen dan peta">Sirkuit Pelabuhan ↗</a>
-</div></section></main>
-<footer><div class="wrap"><strong>Skuterran</strong><a href="terms.html">Ketentuan Layanan</a><a href="privacy.html">Kebijakan Privasi</a></div></footer>
-</body></html>
+<a class="skip-link" href="#konten">Lewati ke konten utama</a>
+
+<header class="topbar" data-topbar>
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html" aria-label="Beranda Skuterran">
+      <img src="media/logo-wordmark.png" alt="Skuterran" width="154" height="32">
+      <span class="live-pill" aria-hidden="true"><i></i>SIRKUIT 550M</span>
+    </a>
+    <nav aria-label="Navigasi utama">
+      <a href="#kamera">Kamera</a>
+      <a href="#arena">Arena</a>
+      <a href="#nos">NOS</a>
+      <a href="#main">Cara main</a>
+      <a class="play" href="#gameplay"><span aria-hidden="true">▶</span> Gameplay</a>
+    </nav>
+  </div>
+  <div class="lap-track" aria-hidden="true">
+    <div class="lap-fill" data-lap-fill></div>
+  </div>
+</header>
+
+<main id="konten">
+  <section class="hero" id="beranda" aria-labelledby="hero-title">
+    <div class="hero-stage" aria-hidden="true">
+      <img class="hero-bg" src="media/track-A.jpg" alt="" width="1440" height="810" decoding="async" fetchpriority="high" data-parallax>
+      <div class="hero-vignette"></div>
+      <div class="hero-grid"></div>
+    </div>
+
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <div class="eyebrow hero-stagger" style="--stagger:0">Balap Skuter Listrik 3D · TikTok LIVE</div>
+        <h1 id="hero-title" class="hero-stagger" style="--stagger:1">
+          Ikut balap<br><em>dari chat.</em>
+        </h1>
+        <p class="hero-lead hero-stagger" style="--stagger:2">
+          Ketik <strong>!akubang</strong> di komentar siaran yang aktif. Pilih jumlah putaran, rasakan tikungan miring bergaya MotoGP di Sirkuit Pelabuhan, dan melesat hingga <strong>155 km/jam</strong> dengan dorongan NOS.
+        </p>
+
+        <div class="hero-actions hero-stagger" style="--stagger:3">
+          <a class="cta" href="#gameplay">
+            <span class="cta-icon" aria-hidden="true">▶</span>
+            <span>Tonton gameplay</span>
+          </a>
+          <button type="button" class="cmd-chip" data-copy="!akubang" aria-label="Salin perintah komentar !akubang">
+            <span class="cmd-label">PERINTAH CHAT</span>
+            <code>!akubang</code>
+            <span class="cmd-status" data-copy-status>Salin</span>
+          </button>
+        </div>
+      </div>
+
+      <aside class="hero-telemetry hero-stagger" style="--stagger:4" aria-label="Ringkasan telemetri Sirkuit Pelabuhan">
+        <div class="tele-head">
+          <span class="tele-dot"></span>
+          <span>SIRKUIT PELABUHAN · SEKTOR A</span>
+        </div>
+        <div class="tele-grid">
+          <div>
+            <span class="tele-key">PANJANG LAP</span>
+            <strong class="tele-val">550<span>M</span></strong>
+          </div>
+          <div>
+            <span class="tele-key">GRID MAKS</span>
+            <strong class="tele-val">16<span>RIDER</span></strong>
+          </div>
+          <div>
+            <span class="tele-key">PUNCAK LION</span>
+            <strong class="tele-val accent-gold">155<span>KM/J</span></strong>
+          </div>
+          <div>
+            <span class="tele-key">SIMULASI</span>
+            <strong class="tele-val accent-violet">60<span>HZ</span></strong>
+          </div>
+        </div>
+        <a class="tele-foot" href="#kamera">
+          <span>6 tangkapan gameplay terbaru</span>
+          <span aria-hidden="true">↓</span>
+        </a>
+      </aside>
+    </div>
+  </section>
+
+  <section class="spec-strip" aria-label="Spesifikasi utama balapan">
+    <div class="wrap spec-grid">
+      <div class="spec-item" data-reveal>
+        <strong class="spec-num" data-count="16">16</strong>
+        <span class="spec-meta"><b>Pembalap per grid</b><small>Antrean pit otomatis</small></span>
+      </div>
+      <div class="spec-item" data-reveal style="--delay:60ms">
+        <strong class="spec-num" data-count="550">550</strong>
+        <span class="spec-meta"><b>Meter per lap</b><small>Vote 3, 5, atau 10 lap</small></span>
+      </div>
+      <div class="spec-item" data-reveal style="--delay:120ms">
+        <strong class="spec-num" data-count="100">100</strong>
+        <span class="spec-meta"><b>km/jam dasar</b><small>Hingga 155 km/jam NOS</small></span>
+      </div>
+      <div class="spec-item" data-reveal style="--delay:180ms">
+        <strong class="spec-num" data-count="5">5</strong>
+        <span class="spec-meta"><b>Kamera siaran</b><small>Otomatis, Kejar, POV, Duel, Udara</small></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="kamera" class="section-block" aria-labelledby="kamera-title">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <div>
+          <div class="eyebrow">01 / Kamera Siaran 3D</div>
+          <h2 id="kamera-title">Enam sudut nyata dari build terbaru.</h2>
+        </div>
+        <p class="section-desc">
+          Semua gambar di bawah diambil langsung dari mesin WebGL Skuterran terbaru dengan skuter 3D skala 1:1, material PBR pelabuhan, speedometer bar digital di stang, dan panggung podium baru.
+        </p>
+      </div>
+
+      <div class="camera-deck" data-camera-deck data-reveal>
+        <div class="deck-viewport">
+          <div class="deck-hud-top">
+            <span class="cam-badge" data-cam-badge>CAM 01 · KEJAR LIVE</span>
+            <span class="cam-metric" data-cam-metric>97 KM/JAM · HUD KLASEMEN</span>
+          </div>
+          <div class="deck-frame">
+            <img
+              src="media/race-A.jpg"
+              alt="Tangkapan layar balapan Sirkuit Pelabuhan dengan klasemen, peta mini, speedometer 97 km/jam, dan pembalap 3D terbaru"
+              width="1440"
+              height="810"
+              data-cam-img>
+            <div class="deck-shutter" aria-hidden="true" data-cam-shutter></div>
+          </div>
+          <div class="deck-caption-bar">
+            <div>
+              <h3 data-cam-title>Kamera Kejar &amp; HUD Siaran</h3>
+              <p data-cam-caption>Menampilkan klasemen 16 pembalap, peta lintasan real-time, pemilih kamera, serta arc speedometer dan bar NOS langsung di atas aspal pelabuhan.</p>
+            </div>
+            <div class="deck-nav-btns">
+              <button type="button" class="icon-btn" data-cam-prev aria-label="Kamera sebelumnya">←</button>
+              <button type="button" class="icon-btn" data-cam-next aria-label="Kamera berikutnya">→</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="deck-thumbs" role="tablist" aria-label="Pilih sudut kamera gameplay">
+          <button type="button" class="cam-thumb is-active" role="tab" aria-selected="true"
+            data-cam-btn="0"
+            data-src="media/race-A.jpg"
+            data-alt="Tangkapan layar balapan Sirkuit Pelabuhan dengan klasemen, peta mini, speedometer 97 km/jam, dan pembalap 3D terbaru"
+            data-badge="CAM 01 · KEJAR LIVE"
+            data-metric="97 KM/JAM · HUD KLASEMEN"
+            data-title="Kamera Kejar &amp; HUD Siaran"
+            data-caption="Menampilkan klasemen 16 pembalap, peta lintasan real-time, pemilih kamera, serta arc speedometer dan bar NOS langsung di atas aspal pelabuhan.">
+            <img src="media/race-A.jpg" alt="" width="320" height="180" loading="lazy">
+            <span class="thumb-meta"><b>01 · Kejar</b><small>HUD &amp; Klasemen</small></span>
+          </button>
+
+          <button type="button" class="cam-thumb" role="tab" aria-selected="false"
+            data-cam-btn="1"
+            data-src="media/nos-A.jpg"
+            data-alt="Pembalap melesat 131 km/jam dengan NOS Lion aktif melewati gerbang SKUTERRAN di lintasan lurus"
+            data-badge="CAM 02 · LEDAKAN NOS"
+            data-metric="131 KM/JAM · LION NOS AKTIF"
+            data-title="Lonjakan NOS di Lintasan Lurus"
+            data-caption="Gift Lion memicu lonjakan di atas batas normal 100 km/jam lengkap dengan percikan partikel NOS, antrean boost otomatis, dan sorotan kamera penerima Gift.">
+            <img src="media/nos-A.jpg" alt="" width="320" height="180" loading="lazy">
+            <span class="thumb-meta"><b>02 · NOS Boost</b><small>131 km/jam lurus</small></span>
+          </button>
+
+          <button type="button" class="cam-thumb" role="tab" aria-selected="false"
+            data-cam-btn="2"
+            data-src="media/pov-A.jpg"
+            data-alt="Sudut kamera POV kokpit skuter menunjukkan stang baut CNC dan speedometer digital bar aktif saat menikung di belakang lawan"
+            data-badge="CAM 03 · POV KOKPIT"
+            data-metric="BEBAS TABRAK · SPEEDOMETER STANG"
+            data-title="Kamera POV dari Balik Stang"
+            data-caption="Lihat lintasan dari perspektif pengendara dengan clamp stang 3D, speedometer digital bundar langsung di setang yang menampilkan kecepatan dan status NOS.">
+            <img src="media/pov-A.jpg" alt="" width="320" height="180" loading="lazy">
+            <span class="thumb-meta"><b>03 · POV Kokpit</b><small>Speedometer stang</small></span>
+          </button>
+
+          <button type="button" class="cam-thumb" role="tab" aria-selected="false"
+            data-cam-btn="3"
+            data-src="media/duel-A.jpg"
+            data-alt="Kamera Duel samping menunjukkan detail skuter 1:1 dengan suspensi belakang, swingarm warna pemain, dan lampu neon bawah dek"
+            data-badge="CAM 04 · DUEL PROFIL 1:1"
+            data-metric="96 KM/JAM · AKSI SALIP"
+            data-title="Detail Skuter 1:1 &amp; Kamera Duel"
+            data-caption="Sudut samping memperlihatkan monoshock belakang terpisah, garpu depan, ban beralur, C-swingarm sewarna pemain, dan strip neon dek saat salip-menyalip.">
+            <img src="media/duel-A.jpg" alt="" width="320" height="180" loading="lazy">
+            <span class="thumb-meta"><b>04 · Duel 1:1</b><small>Detail skuter PBR</small></span>
+          </button>
+
+          <button type="button" class="cam-thumb" role="tab" aria-selected="false"
+            data-cam-btn="4"
+            data-src="media/aerial-A.jpg"
+            data-alt="Pandangan kamera udara dari atas tikungan S Sirkuit Pelabuhan memperlihatkan jejak lampu neon dan racing line pembalap"
+            data-badge="CAM 05 · UDARA SIRKUIT"
+            data-metric="550M · RACING LINE AI"
+            data-title="Kamera Udara &amp; Jalur Balap"
+            data-caption="Pantau pergerakan rombongan menembus tikungan S dari udara. Setiap pembalap menghitung garis balap adaptif dan saling mencari ruang salip di kerb merah-putih.">
+            <img src="media/aerial-A.jpg" alt="" width="320" height="180" loading="lazy">
+            <span class="thumb-meta"><b>05 · Udara</b><small>Tikungan S pelabuhan</small></span>
+          </button>
+
+          <button type="button" class="cam-thumb" role="tab" aria-selected="false"
+            data-cam-btn="5"
+            data-src="media/podium-A.jpg"
+            data-alt="Panggung kemenangan PBR Skuterran menampilkan tiga pembalap teratas merayakan podium dengan papan catatan waktu"
+            data-badge="CAM 06 · PANGGUNG JUARA"
+            data-metric="PODIUM 3 BESAR · 8 DTK RONDE BARU"
+            data-title="Panggung Podium &amp; Kartu Juara"
+            data-caption="Selebrasi tiga besar di panggung PBR berlatar logo SKUTERRAN dengan catatan waktu pemenang, selisih peringkat 2–3, dan hitung mundur otomatis ke ronde berikutnya.">
+            <img src="media/podium-A.jpg" alt="" width="320" height="180" loading="lazy">
+            <span class="thumb-meta"><b>06 · Podium</b><small>Panggung juara PBR</small></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="arena" class="section-block section-alt" aria-labelledby="arena-title">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <div>
+          <div class="eyebrow">02 / Arena &amp; Mesin Fisika</div>
+          <h2 id="arena-title">Sirkuit Pelabuhan, dibangun ulang ke PBR.</h2>
+        </div>
+        <p class="section-desc">
+          Lintasan senja sepanjang 550 meter di antara derek kontainer, jembatan gantung pelabuhan, dan aspal matte bertekstur dengan jejak rem nyata.
+        </p>
+      </div>
+
+      <div class="bento-grid">
+        <article class="bento-card bento-wide" data-reveal>
+          <div class="bento-media">
+            <img src="media/nos-A.jpg" alt="Rombongan skuter listrik melaju kencang di bawah gerbang start SKUTERRAN dengan langit senja pelabuhan" width="1440" height="810" loading="lazy">
+          </div>
+          <div class="bento-body">
+            <span class="bento-kicker">A · SIRKUIT PELABUHAN</span>
+            <h3><b>A</b> Lintasan 550 Meter di Tepi Dermaga</h3>
+            <p>Mulai dari grid start hingga 16 peserta di bawah gerbang SKUTERRAN, menerobos lintasan lurus cepat, hairpin tajam, dan tikungan S dengan pantulan cahaya matahari terbenam.</p>
+          </div>
+        </article>
+
+        <article class="bento-card" data-reveal style="--delay:80ms">
+          <div class="bento-media">
+            <img src="media/duel-A.jpg" alt="Close-up skuter listrik 3D dengan rangka monoshock belakang, garpu depan, ban beralur, dan lampu neon bawah" width="1440" height="810" loading="lazy">
+          </div>
+          <div class="bento-body">
+            <span class="bento-kicker violet">MODEL 1:1 PBR</span>
+            <h3>Skuter 1:1 &amp; Miring MotoGP</h3>
+            <p>Suspensi aktif, monoshock belakang terpisah, stang responsif, serta kemiringan badan proporsional terhadap gaya tikungan lengkap dengan efek <em>standing</em> di awal Gift.</p>
+          </div>
+        </article>
+
+        <article class="bento-card" data-reveal style="--delay:140ms">
+          <div class="bento-media">
+            <img src="media/pov-A.jpg" alt="Tampilan kokpit POV menunjukkan speedometer bar digital langsung di stang skuter" width="1440" height="810" loading="lazy">
+          </div>
+          <div class="bento-body">
+            <span class="bento-kicker">KAMERA OTOMATIS</span>
+            <h3>Sutradara Kamera Otomatis</h3>
+            <p>Mode <strong>Otomatis</strong> berpindah ke duel salip-menyalip, mengunci sorotan pada penerima Gift hingga NOS habis, dan beralih mulus saat pembalap terfokus menyentuh garis finis.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="nos" class="section-block" aria-labelledby="nos-title">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <div>
+          <div class="eyebrow">03 / Sistem Kecepatan &amp; NOS</div>
+          <h2 id="nos-title">Dorongan Gift yang terukur &amp; adil.</h2>
+        </div>
+        <p class="section-desc">
+          Klik tiap tier Gift untuk melihat batas kecepatan puncak dan durasi aktifnya sesuai tabel simulasi 60 Hz di server Skuterran.
+        </p>
+      </div>
+
+      <div class="nos-lab" data-nos-lab data-reveal>
+        <div class="nos-tiers" role="tablist" aria-label="Pilih tier Gift untuk melihat spesifikasi NOS">
+          <button type="button" class="tier-btn" role="tab" aria-selected="false"
+            data-tier="base" data-speed="100" data-duration="—" data-torque="45" data-color="#37BD6B"
+            data-desc="Batas normal di lintasan lurus tanpa Gift. Skuter tetap berakselerasi optimal di jalur balap dan melambat realistis di tikungan.">
+            <span class="tier-name">Tanpa Gift</span>
+            <span class="tier-stat">100 km/jam · Dasar</span>
+          </button>
+          <button type="button" class="tier-btn" role="tab" aria-selected="false"
+            data-tier="rose" data-speed="112" data-duration="5 detik" data-torque="60" data-color="#409bff"
+            data-desc="Dorongan awal +12 km/jam selama 5 detik per unit untuk menyalip di keluar tikungan. Gift beruntun masuk antrean tanpa hangus.">
+            <span class="tier-name">Rose</span>
+            <span class="tier-stat">112 km/jam · 5 dtk</span>
+          </button>
+          <button type="button" class="tier-btn" role="tab" aria-selected="false"
+            data-tier="heart" data-speed="125" data-duration="8 detik" data-torque="74" data-color="#29f5fa"
+            data-desc="Kecepatan puncak 125 km/jam selama 8 detik dengan tarikan ekstra kuat di sektor menengah pelabuhan.">
+            <span class="tier-name">Heart Me</span>
+            <span class="tier-stat">125 km/jam · 8 dtk</span>
+          </button>
+          <button type="button" class="tier-btn is-active" role="tab" aria-selected="true"
+            data-tier="galaxy" data-speed="140" data-duration="12 detik" data-torque="88" data-color="#bd78ff"
+            data-desc="Lonjakan NOS kelas atas hingga 140 km/jam selama 12 detik penuh. NOS otomatis jeda saat menikung tajam dan menyala lagi di lurus.">
+            <span class="tier-name">Galaxy</span>
+            <span class="tier-stat">140 km/jam · 12 dtk</span>
+          </button>
+          <button type="button" class="tier-btn" role="tab" aria-selected="false"
+            data-tier="lion" data-speed="155" data-duration="18 detik" data-torque="100" data-color="#ffc529"
+            data-desc="Tier puncak Skuterran: batas kecepatan 155 km/jam selama 18 detik per unit dengan percikan NOS emas dan efek standing di awal aktivasi.">
+            <span class="tier-name">Lion</span>
+            <span class="tier-stat">155 km/jam · 18 dtk</span>
+          </button>
+        </div>
+
+        <div class="nos-gauge-panel" style="--tier-color:#bd78ff" data-nos-panel>
+          <div class="gauge-wrap">
+            <svg class="speedo-svg" viewBox="0 0 260 185" aria-hidden="true">
+              <path class="speedo-track" d="M 32 162 A 104 104 0 1 1 228 162" fill="none" stroke-width="14" stroke-linecap="round"/>
+              <path class="speedo-arc" data-nos-arc d="M 32 162 A 104 104 0 1 1 228 162" fill="none" stroke-width="14" stroke-linecap="round"/>
+            </svg>
+            <div class="gauge-readout">
+              <span class="gauge-label" data-nos-label>GALAXY NOS</span>
+              <strong class="gauge-speed" data-nos-speed>140</strong>
+              <span class="gauge-unit">KM/JAM MAKS</span>
+            </div>
+          </div>
+
+          <div class="nos-metrics">
+            <div class="nos-metric-row">
+              <span>Durasi per unit</span>
+              <strong data-nos-duration>12 detik</strong>
+            </div>
+            <div class="nos-metric-row">
+              <span>Torsi akselerasi</span>
+              <div class="meter-track"><div class="meter-fill" data-nos-torque style="width:88%"></div></div>
+            </div>
+            <p class="nos-note" data-nos-desc>
+              Lonjakan NOS kelas atas hingga 140 km/jam selama 12 detik penuh. NOS otomatis jeda saat menikung tajam dan menyala lagi di lurus.
+            </p>
+            <div class="nos-pills">
+              <span>Jeda otomatis saat menikung</span>
+              <span>Antrean berurutan</span>
+              <span>Standing di awal Gift</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="fairness-note" data-reveal>
+        <strong>Catatan partisipasi:</strong> Ikut balapan sepenuhnya gratis. Jika fitur Gift diaktifkan penyelenggara, Gift hanya memberi dorongan NOS sementara dan tidak menjamin kemenangan. Tidak ada taruhan, pencairan saldo, atau hadiah uang.
+      </aside>
+    </div>
+  </section>
+
+  <section id="main" class="section-block section-alt" aria-labelledby="main-title">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <div>
+          <div class="eyebrow">04 / Cara Bermain</div>
+          <h2 id="main-title">Dari komentar ke panggung podium.</h2>
+        </div>
+        <p class="section-desc">
+          Tidak perlu instal aplikasi apa pun sebagai penonton. Cukup ketik perintah langsung di kolom chat siaran LIVE yang sedang berlangsung.
+        </p>
+      </div>
+
+      <ol class="flow-grid">
+        <li class="flow-card" data-reveal>
+          <span class="flow-step">01</span>
+          <code>!akubang</code>
+          <h3>Masuk Grid Start</h3>
+          <p>Kirim perintah ini saat pendaftaran dibuka selama 60 detik (maksimal 16 pembalap). Jika grid penuh atau balap sudah berjalan, namamu masuk antrean pit ronde berikutnya.</p>
+        </li>
+        <li class="flow-card" data-reveal style="--delay:70ms">
+          <span class="flow-step">02</span>
+          <code>3 / 5 / 10</code>
+          <h3>Vote Jumlah LAP</h3>
+          <p>Setelah grid terkunci, peserta punya 10 detik untuk memilih 3 lap (1,65 km), 5 lap (2,75 km), atau 10 lap (5,5 km). Jika tanpa suara, sistem memilih acak.</p>
+        </li>
+        <li class="flow-card" data-reveal style="--delay:140ms">
+          <span class="flow-step">03</span>
+          <code>3 · 2 · 1 · GO</code>
+          <h3>Balap Otomatis &amp; NOS</h3>
+          <p>Lampu start menyala dan skuter berakselerasi otomatis dengan garis balap adaptif. Pengirim Gift mendapat dorongan NOS yang aktif di lintasan lurus.</p>
+        </li>
+        <li class="flow-card" data-reveal style="--delay:210ms">
+          <span class="flow-step">04</span>
+          <code>PODIUM</code>
+          <h3>Selebrasi &amp; Ronde Baru</h3>
+          <p>Tiga pembalap tercepat naik ke panggung podium PBR lengkap dengan catatan waktu. Setelah 8 detik, antrean pit otomatis masuk ke grid ronde berikutnya.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="gameplay" class="section-block" aria-labelledby="gameplay-title">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <div>
+          <div class="eyebrow">05 / Rekaman &amp; Galeri Terbaru</div>
+          <h2 id="gameplay-title">Saksikan laju mesin terbarunya.</h2>
+        </div>
+        <p class="section-desc">
+          Rekaman langsung tanpa suara dari mode demo Sirkuit Pelabuhan beserta galeri tangkapan layar resolusi penuh 1440 × 810.
+        </p>
+      </div>
+
+      <figure class="cinema-frame" data-reveal>
+        <div class="cinema-bar" aria-hidden="true">
+          <span>REC · SIRKUIT PELABUHAN</span>
+          <span>WEBGL 3D · MODE DEMO</span>
+        </div>
+        <video
+          controls
+          muted
+          playsinline
+          preload="metadata"
+          poster="media/track-A.jpg"
+          aria-label="Cuplikan balapan terbaru di Sirkuit Pelabuhan tanpa suara"
+          src="media/gameplay.webm"></video>
+        <figcaption>Cuplikan langsung dari mode demo Sirkuit Pelabuhan dengan model skuter 1:1 PBR dan efek dorongan NOS.</figcaption>
+      </figure>
+
+      <div class="gallery-grid">
+        <a class="shot-card" href="media/track-A.jpg" data-reveal>
+          <img loading="lazy" src="media/track-A.jpg" alt="Skuter listrik miring ekstrem di tikungan Sirkuit Pelabuhan saat matahari terbenam" width="1440" height="810">
+          <span><b>Tikungan Senja</b><small>Buka HD ↗</small></span>
+        </a>
+        <a class="shot-card" href="media/nos-A.jpg" data-reveal style="--delay:50ms">
+          <img loading="lazy" src="media/nos-A.jpg" alt="Aksi NOS 131 km/jam di bawah gerbang start SKUTERRAN" width="1440" height="810">
+          <span><b>Ledakan NOS 131 km/j</b><small>Buka HD ↗</small></span>
+        </a>
+        <a class="shot-card" href="media/pov-A.jpg" data-reveal style="--delay:100ms">
+          <img loading="lazy" src="media/pov-A.jpg" alt="Kamera POV kokpit dengan speedometer bar digital di setang" width="1440" height="810">
+          <span><b>Kamera POV Kokpit</b><small>Buka HD ↗</small></span>
+        </a>
+        <a class="shot-card" href="media/duel-A.jpg" data-reveal style="--delay:150ms">
+          <img loading="lazy" src="media/duel-A.jpg" alt="Kamera Duel memperlihatkan detail rangka skuter 1:1 saat salip-menyalip" width="1440" height="810">
+          <span><b>Detail Duel 1:1</b><small>Buka HD ↗</small></span>
+        </a>
+        <a class="shot-card" href="media/aerial-A.jpg" data-reveal style="--delay:200ms">
+          <img loading="lazy" src="media/aerial-A.jpg" alt="Kamera udara memperlihatkan lintasan S dan lampu neon skuter" width="1440" height="810">
+          <span><b>Kamera Udara 550m</b><small>Buka HD ↗</small></span>
+        </a>
+        <a class="shot-card" href="media/podium-A.jpg" data-reveal style="--delay:250ms">
+          <img loading="lazy" src="media/podium-A.jpg" alt="Panggung podium PBR Skuterran dengan tiga pembalap pemenang" width="1440" height="810">
+          <span><b>Panggung Podium</b><small>Buka HD ↗</small></span>
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <img src="media/logo-wordmark.png" alt="Skuterran" width="132" height="27">
+      <p>Simulator balap skuter listrik 3D interaktif. Independen dan tidak berafiliasi dengan TikTok, TikFinity, atau OBS.</p>
+    </div>
+    <div class="footer-links">
+      <a href="terms.html">Ketentuan Layanan</a>
+      <a href="privacy.html">Kebijakan Privasi</a>
+      <a href="mailto:skuterran@gmail.com">Kontak</a>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="site.js"></script>
+</body>
+</html>

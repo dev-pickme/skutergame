@@ -46,6 +46,9 @@
     <div id="waiting" hidden></div>
   </div>
   <div id="info" hidden></div>
+  <div id="champTable" hidden></div>
+  <section id="raceResults" hidden aria-label="Hasil Balapan"></section>
+  <aside id="photoFinish" hidden aria-label="Foto Finis"></aside>
   <section id="vote" hidden aria-label="Voting penonton"></section>
   <div id="joinHint" hidden>Ketik <b>!akubang</b> untuk ikut balapan</div>
   <div id="disconnect" hidden>Server terputus · Menyambung kembali…</div>
@@ -54,9 +57,15 @@
   <div id="toast" role="status" hidden></div>
   <div id="podium" hidden></div>
   <div class="actions">
-    <div class="camera">
-      <button id="camera" title="Ganti kamera (C)"><i data-lucide="video"></i><span>Otomatis</span><i data-lucide="chevron-up"></i></button>
-      <div id="choices" hidden></div>
+    <div class="controls-row">
+      <div class="camera">
+        <button id="camera" title="Ganti kamera (C)"><i data-lucide="video"></i><span>Otomatis</span><i data-lucide="chevron-up"></i></button>
+        <div id="choices" hidden></div>
+      </div>
+      <div class="arena-pick">
+        <button id="arenaBtn" title="Pilih arena sirkuit"><i data-lucide="map-pin"></i><span>Pelabuhan</span><i data-lucide="chevron-up"></i></button>
+        <div id="arenaChoices" hidden></div>
+      </div>
     </div>
     <div class="buttons">
       <button class="primary" id="join"><i data-lucide="message-circle"></i>Simulasi komentar</button>
@@ -77,6 +86,11 @@
       <div id="fields"></div>
     </form>
   </dialog>
+  <div id="preload" hidden aria-live="polite">
+    <img class="preload-logo" src="./logo-wordmark.png" alt="Skuterran">
+    <div class="preload-bar"><i></i></div>
+    <p>Menyiapkan arena &amp; layar pendaftaran…</p>
+  </div>
   <div id="loading">
     <div class="wordmark"><img class="loading-logo" src="./logo-stack.png" alt="Skuterran"></div>
     <div class="progress"></div><p>Menyiapkan Sirkuit Pelabuhan…</p>

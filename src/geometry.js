@@ -89,6 +89,7 @@ const unitGeos = {
   jersey: jerseyUnit,
   armco: armcoUnit,
   bow: shipBowUnit,
+  beam: new T.CylinderGeometry(0.08, 0.5, 1, 18, 1, true),
 }
 
 export function mesh(parent, geo, mat, x = 0, y = 0, z = 0) {
@@ -109,6 +110,207 @@ export function paint(w, h, fn, srgb = true) {
   tex.anisotropy = 4
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   return tex
+}
+
+// Convert a grayscale canvas heightmap into a seamless tangent-space RGB normal map texture.
+export function heightCanvasToNormal(srcCanvas, strength = 2.6, repeatX = 1, repeatY = repeatX) {
+  const w = srcCanvas.width,
+    h = srcCanvas.height
+  const src = srcCanvas.getContext('2d').getImageData(0, 0, w, h).data
+  const out = document.createElement('canvas')
+  out.width = w
+  out.height = h
+  const ctx = out.getContext('2d')
+  const dst = ctx.createImageData(w, h)
+  const d = dst.data
+  const at = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength
+      const nx = -dx,
+        ny = -dy,
+        nz = 1
+      const inv = 1 / Math.hypot(nx, ny, nz)
+      const k = (y * w + x) * 4
+      d[k] = Math.round((nx * inv * 0.5 + 0.5) * 255)
+      d[k + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255)
+      d[k + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255)
+      d[k + 3] = 255
+    }
+  }
+  ctx.putImageData(dst, 0, 0)
+  const tex = new T.CanvasTexture(out)
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.repeat.set(repeatX, repeatY)
+  tex.anisotropy = 8
+  return tex
+}
+
+let sharedMaps
+function makeHeightCanvas(w, h, fn) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  fn(c.getContext('2d'), w, h)
+  return c
+}
+export function getEnvironmentNormals() {
+  if (sharedMaps) return sharedMaps
+  // 1. Poured concrete slab joints + subtle aggregate pits
+  const concH = makeHeightCanvas(512, 512, (c, w, h) => {
+    const img = c.createImageData(w, h)
+    const d = img.data
+    let s = 1847
+    for (let i = 0; i < w * h; i++) {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0
+      const x = i % w,
+        y = (i / w) | 0
+      const fine = (s >>> 24) / 255
+      const blot = Math.sin(x * 0.049) * Math.cos(y * 0.049) * 0.25 + 0.5
+      const val = Math.round((0.55 + fine * 0.24 + blot * 0.21) * 255)
+      const k = i * 4
+      d[k] = d[k + 1] = d[k + 2] = Math.max(0, Math.min(255, val))
+      d[k + 3] = 255
+    }
+    c.putImageData(img, 0, 0)
+    c.strokeStyle = 'rgb(42,42,42)'
+    c.lineWidth = 4
+    for (let k = 0; k < 4; k++) {
+      const p = (k * w) / 4
+      c.beginPath()
+      c.moveTo(p, 0)
+      c.lineTo(p, h)
+      c.moveTo(0, p)
+      c.lineTo(w, p)
+      c.stroke()
+    }
+  })
+  // 2. Industrial corrugated shipping container / cladding ribs
+  const corrH = makeHeightCanvas(256, 256, (c, w, h) => {
+    const img = c.createImageData(w, h)
+    const d = img.data
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const wave = Math.sin((x / w) * Math.PI * 24) * 0.44 + 0.5
+        const dent = Math.sin((y / h) * Math.PI * 16 + x * 0.12) * 0.06
+        const v = Math.round(Math.max(0, Math.min(255, (wave + dent) * 255)))
+        const k = (y * w + x) * 4
+        d[k] = d[k + 1] = d[k + 2] = v
+        d[k + 3] = 255
+      }
+    }
+    c.putImageData(img, 0, 0)
+  })
+  // 3. Directional brushed structural steel & aluminum trim
+  const metalH = makeHeightCanvas(256, 256, (c, w, h) => {
+    c.fillStyle = '#808080'
+    c.fillRect(0, 0, w, h)
+    for (let y = 0; y < h; y++) {
+      const v = 114 + Math.round(Math.sin(y * 1.85) * 22 + Math.cos(y * 4.7) * 12)
+      c.fillStyle = `rgb(${v},${v},${v})`
+      c.fillRect(0, y, w, 1)
+    }
+  })
+  // 4. Concrete track curb / serrated rumble shoulder relief
+  const curbH = makeHeightCanvas(256, 256, (c, w, h) => {
+    c.fillStyle = '#b4b4b4'
+    c.fillRect(0, 0, w, h)
+    for (let y = 0; y < h; y += 32) {
+      const g = c.createLinearGradient(0, y, 0, y + 32)
+      g.addColorStop(0, '#464646')
+      g.addColorStop(0.22, '#e4e4e4')
+      g.addColorStop(0.82, '#cfcfcf')
+      g.addColorStop(1, '#585858')
+      c.fillStyle = g
+      c.fillRect(0, y, w, 32)
+    }
+  })
+  sharedMaps = {
+    concreteNormal: heightCanvasToNormal(concH, 2.5, 4),
+    quayNormal: heightCanvasToNormal(concH, 2.9, 0.06),
+    corrugatedNormal: heightCanvasToNormal(corrH, 2.8, 3, 1),
+    metalNormal: heightCanvasToNormal(metalH, 1.55, 4),
+    curbNormal: heightCanvasToNormal(curbH, 2.4, 2),
+  }
+  return sharedMaps
+}
+
+// Fresnel-faded, axially-attenuated 3D volumetric light-cone ShaderMaterial (zero hard silhouette edges!)
+export function createVolumetricBeamMaterial({
+  color = 0xffe4b8,
+  intensity = 0.24,
+  softness = 1.65,
+  vertexColors = false,
+} = {}) {
+  return new T.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new T.Color(color) },
+      uIntensity: { value: intensity },
+      uSoftness: { value: softness },
+      uTime: { value: 0 },
+    },
+    vertexColors,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      varying vec2 vBeamUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      varying vec3 vWorldPos;
+      #ifdef USE_COLOR
+        varying vec3 vBeamCol;
+      #endif
+      void main() {
+        vBeamUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mv.xyz;
+        vNormalV = normalize(normalMatrix * normal);
+        vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+        #ifdef USE_COLOR
+          vBeamCol = color;
+        #endif
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uIntensity;
+      uniform float uSoftness;
+      uniform float uTime;
+      varying vec2 vBeamUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      varying vec3 vWorldPos;
+      #ifdef USE_COLOR
+        varying vec3 vBeamCol;
+      #endif
+      void main() {
+        if (uIntensity <= 0.001) discard;
+        vec3 n = normalize(vNormalV);
+        vec3 v = normalize(vViewPos);
+        // Smooth view-angle Fresnel edge fade so cone sides never show sharp polygon edges
+        float ndv = abs(dot(n, v));
+        float edgeFade = pow(clamp(ndv, 0.0, 1.0), uSoftness);
+        // vBeamUv.y = 1.0 at lamp source, 0.0 at open cone base
+        float lampIn = smoothstep(1.0, 0.94, vBeamUv.y);
+        float tipFade = smoothstep(0.0, 0.28, vBeamUv.y);
+        float axialFade = mix(tipFade, pow(clamp(vBeamUv.y, 0.0, 1.0), 0.95), 0.55) * lampIn;
+        // Subtle drifting atmospheric haze turbulence inside the light beam
+        float mist = 0.88 + 0.12 * sin(vWorldPos.x * 0.42 + vWorldPos.y * 0.85 - uTime * 1.1)
+                             * cos(vWorldPos.z * 0.39 + uTime * 0.7);
+        float distFade = smoothstep(0.6, 3.2, length(vViewPos));
+        float alpha = edgeFade * axialFade * mist * distFade * uIntensity;
+        vec3 tint = uColor;
+        #ifdef USE_COLOR
+          tint *= vBeamCol;
+        #endif
+        gl_FragColor = vec4(tint * alpha, alpha);
+      }
+    `,
+  })
 }
 export function seeded(seed) {
   return () => {
@@ -313,5 +515,6 @@ export function facadeMaps(seed, night = true) {
     roughnessMap: tex(rough, false),
     emissiveMap: tex(emit, true),
     bumpMap: tex(bump, false),
+    normalMap: heightCanvasToNormal(bump, 2.35, 1),
   }
 }

@@ -10,14 +10,20 @@ const shapes = {
     [45, -96], [51, -82], [51, -59], [55, -46], [70, -35], [86, -22], [91, -9],
     [89, 5], [75, 27], [54, 56], [40, 78], [30, 91], [17, 94], [5, 87],
   ],
+  B: [
+    [0, 105], [0, 45], [0, -25], [0, -95], [5, -124], [24, -144], [56, -148],
+    [84, -134], [96, -104], [96, -68], [112, -46], [142, -32], [160, -8],
+    [160, 32], [150, 76], [128, 112], [94, 134], [52, 138], [18, 132], [4, 120],
+  ],
 }
 
 export const arenas = Object.freeze({
-  A: Object.freeze({ id: 'A', name: 'Sirkuit Pelabuhan', short: 'PELABUHAN', color: '#37BD6B', length: 550 }),
+  A: Object.freeze({ id: 'A', name: 'Sirkuit Pelabuhan', short: 'PELABUHAN', color: '#37BD6B', length: 550, theme: 'harbor' }),
+  B: Object.freeze({ id: 'B', name: 'New York City Night', short: 'NEW YORK NIGHT', color: '#F5B427', length: 820, theme: 'night' }),
 })
 export const arenaIds = Object.freeze(Object.keys(arenas))
-const arenaKey = () => 'A'
-export const arenaInfo = (id) => arenas[arenaKey(id)]
+const arenaKey = (id) => (Object.hasOwn(arenas, id) ? id : 'A')
+export const arenaInfo = (id) => arenas[arenaKey(id ?? active)]
 export const arenaLap = (id) => arenaInfo(id ?? active).length
 
 function build(shape, length) {

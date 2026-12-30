@@ -5,10 +5,14 @@ await mkdir('dist', { recursive: true })
 await cp('site', 'dist/site', { recursive: true })
 await copyFile('public/logo-icon.png', 'dist/site/media/logo-icon.png')
 await copyFile('public/logo-wordmark.png', 'dist/site/media/logo-wordmark.png')
-for (const face of ['900-italic', '600-normal']) {
+for (const face of ['400-normal', '600-normal', '700-normal', '900-italic']) {
   await copyFile('node_modules/@fontsource/barlow/files/barlow-latin-' + face + '.woff2', 'dist/site/media/' + face + '.woff2')
 }
+for (const face of ['700-italic', '900-italic']) {
+  await copyFile('node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-' + face + '.woff2', 'dist/site/media/condensed-' + face + '.woff2')
+}
 await copyFile('node_modules/@fontsource/barlow/LICENSE', 'dist/site/media/barlow-license.txt')
+await copyFile('node_modules/@fontsource/barlow-condensed/LICENSE', 'dist/site/media/barlow-condensed-license.txt')
 await cp('public', 'dist', { recursive: true })
 await copyFile('index.html', 'dist/index.html')
 await mkdir('dist/licenses', { recursive: true })
